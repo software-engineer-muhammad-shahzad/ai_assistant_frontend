@@ -3,11 +3,16 @@
 import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { ArchiveReminderBanner } from "./archive-reminder";
+import { StorageBanner } from "./storage-banner";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/utils";
 import { NavLinks } from "./nav-links";
 import { ThemeToggle } from "./theme-toggle";
+import { UserMenu } from "./user-menu";
 
-function Brand() {
+export function Brand() {
   return (
     <div className="flex items-center gap-2.5">
       {/* Placeholder logo area: replace with the organisation logo (put the file in /public). */}
@@ -42,6 +47,7 @@ function SidebarBody({
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { isAdmin, grant } = useAuth();
   const [navOpen, setNavOpen] = useState(false); // mobile drawer
   const [collapsed, setCollapsed] = useState(false); // desktop icon-only sidebar
 
@@ -78,8 +84,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
           <Brand />
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <UserMenu />
+        </div>
       </header>
+
+      {isAdmin && <ArchiveReminderBanner />}
+      {isAdmin && <StorageBanner />}
+
+      {!isAdmin && grant && (
+        <div
+          role="status"
+          className="shrink-0 border-b border-border bg-info-bg px-4 py-1.5 text-center text-xs text-info"
+        >
+          Temporary knowledge base access until {formatDateTime(grant.valid_until)}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <aside

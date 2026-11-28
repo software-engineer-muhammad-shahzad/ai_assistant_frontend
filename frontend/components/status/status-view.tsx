@@ -1,11 +1,13 @@
 "use client";
 
-import { Activity, Bot, CheckCircle2, Database, RefreshCw, Server, XCircle } from "lucide-react";
+import { Activity, AudioLines, Bot, CheckCircle2, Database, RefreshCw, Server, XCircle } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/card";
 import { useAsync } from "@/hooks/use-async";
-import { API_URL, getApiHealth, getDbHealth, getOllamaHealth } from "@/lib/api";
+import { API_URL, getApiHealth, getDbHealth, getOllamaHealth, getStorageReport } from "@/lib/api";
+import { getSpeechStatus } from "@/lib/speech-api";
+import { StorageCard } from "./storage-card";
 import { cn } from "@/lib/utils";
 
 type Detail = { label: string; value: string | number };
@@ -16,15 +18,18 @@ function ServiceCard<T>({
   endpoint,
   state,
   details,
+  healthy,
 }: {
   title: string;
   icon: typeof Server;
   endpoint: string;
   state: { data: T | null; loading: boolean; error: string | null };
   details: (data: T) => Detail[];
+  /** Extra rule for "Online" (for example: the model files must be found). */
+  healthy?: (data: T) => boolean;
 }) {
   const { data, loading, error } = state;
-  const ok = !loading && !error && data !== null;
+  const ok = !loading && !error && data !== null && (healthy ? healthy(data) : true);
 
   return (
     <Card className="p-5">
@@ -86,8 +91,10 @@ export function StatusView() {
   const api = useAsync(getApiHealth);
   const db = useAsync(getDbHealth);
   const ollama = useAsync(getOllamaHealth);
+  const speech = useAsync(getSpeechStatus);
+  const storage = useAsync(getStorageReport);
 
-  const anyLoading = api.loading || db.loading || ollama.loading;
+  const anyLoading = api.loading || db.loading || ollama.loading || speech.loading || storage.loading;
   // API unreachable = no HTTP status in the message path; treat a failed /health as "backend not running".
   const backendDown = !api.loading && api.error !== null;
 
@@ -95,6 +102,8 @@ export function StatusView() {
     api.reload();
     db.reload();
     ollama.reload();
+    speech.reload();
+    storage.reload();
   }
 
   return (
@@ -125,7 +134,7 @@ export function StatusView() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <ServiceCard
           title="API"
           icon={Server}
@@ -134,12 +143,13 @@ export function StatusView() {
           details={(d) => [{ label: "Status", value: d.status }]}
         />
         <ServiceCard
-          title="Oracle database"
+          title="Database"
           icon={Database}
           endpoint="/health/db"
           state={db}
           details={(d) => [
-            { label: "Connection", value: d.oracle },
+            { label: "Type", value: d.backend === "postgres" ? "PostgreSQL + pgvector" : "Oracle 26ai" },
+            { label: "Connection", value: d.database },
             { label: "Documents", value: d.documents.toLocaleString() },
             { label: "Chunks", value: d.chunks.toLocaleString() },
           ]}
@@ -155,11 +165,35 @@ export function StatusView() {
             { label: "Embedding size", value: d.embedding_size },
           ]}
         />
+        <ServiceCard
+          title="Speech (offline)"
+          icon={AudioLines}
+          endpoint="/speech/status"
+          state={speech}
+          healthy={(d) => !d.enabled || (d.stt.found && d.tts.found && !d.stt.error && !d.tts.error)}
+          details={(d) =>
+            !d.enabled
+              ? [{ label: "Speech", value: "Switched off (SPEECH_ENABLED=false)" }]
+              : [
+                  { label: "Speech-to-text model", value: `${d.stt.model} — ${d.stt.found ? "found" : "NOT FOUND"}` },
+                  { label: "Model in memory", value: d.stt.loaded ? "Loaded" : "Not loaded yet (loads on first use)" },
+                  { label: "Device", value: `${d.stt.device} (${d.stt.compute_type}, ${d.stt.cpu_threads} threads)` },
+                  { label: "Voice", value: `${d.tts.voice} — ${d.tts.found ? "found" : "NOT FOUND"}` },
+                  { label: "Voice in memory", value: d.tts.loaded ? "Loaded" : "Not loaded yet (loads on first use)" },
+                  ...(d.stt.error ? [{ label: "Speech-to-text error", value: d.stt.error }] : []),
+                  ...(d.tts.error ? [{ label: "Voice error", value: d.tts.error }] : []),
+                ]
+          }
+        />
+      </div>
+
+      <div className="mt-4">
+        <StorageCard state={storage} />
       </div>
 
       <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
         <Activity className="size-3.5" aria-hidden="true" />
-        Status, Knowledge Base and Chat answers use the real backend. Chat history and My Uploads are not connected yet.
+        Status, Knowledge Base, Chat answers and Chat history use the real backend.
       </p>
     </PageContainer>
   );

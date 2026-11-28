@@ -154,8 +154,3 @@ body {
   text-align: left;
 }
 .markdown th { background: var(--surface-muted); font-weight: 600; }
-
-@keyframes thinking-dot {
-  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
-  40% { opacity: 1; transform: translateY(-2px); }
-}

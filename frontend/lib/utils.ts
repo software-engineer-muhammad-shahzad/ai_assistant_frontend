@@ -16,6 +16,19 @@ export function formatDate(iso: string | null): string {
   return dateFmt.format(new Date(iso));
 }
 
+const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  return dateTimeFmt.format(new Date(iso));
+}
+
 export function formatRelative(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const min = Math.round(diff / 60000);
@@ -26,6 +39,11 @@ export function formatRelative(iso: string): string {
   const day = Math.round(hr / 24);
   if (day < 7) return `${day} d ago`;
   return formatDate(iso);
+}
+
+/** The message the backend stores when the database size limit (Oracle Free: 12 GB) stopped an upload. */
+export function isStorageFullMessage(message: string | null | undefined): boolean {
+  return !!message && /database storage limit reached/i.test(message);
 }
 
 export function formatBytes(bytes: number): string {

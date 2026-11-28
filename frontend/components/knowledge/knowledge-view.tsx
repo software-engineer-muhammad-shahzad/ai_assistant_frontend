@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
 import { FILE_KIND_LABEL, FileIcon } from "@/components/ui/file-icon";
+import { FailureReason } from "@/components/ui/failure-reason";
 import { Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
@@ -18,7 +19,7 @@ import {
   uploadDocuments,
 } from "@/lib/api";
 import type { DocStatus, FileKind, KnowledgeDoc } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { formatDate, isStorageFullMessage } from "@/lib/utils";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import { KnowledgeSkeleton } from "./knowledge-skeleton";
 import { UploadDialog } from "./upload-dialog";
@@ -86,7 +87,11 @@ export function KnowledgeView() {
         if (was && isActive(was) && d.status === "ready")
           toast.success(`“${d.name}” is indexed and ready.`);
         else if (was && isActive(was) && d.status === "failed")
-          toast.error(`Indexing failed for “${d.name}”. See the error in the list.`);
+          toast.error(
+            isStorageFullMessage(d.error)
+              ? `“${d.name}” was not indexed. ${d.error}`
+              : `Indexing failed for “${d.name}”. See the error in the list.`,
+          );
       }
     }
     lastStatus.current = new Map(data.map((d) => [d.name, d.status]));
@@ -276,9 +281,7 @@ export function KnowledgeView() {
                             <FileIcon kind={d.kind} className="mt-0.5" />
                             <div className="min-w-0">
                               <p className="font-medium break-words">{d.name}</p>
-                              {d.status === "failed" && d.error && (
-                                <p className="mt-1 text-xs text-danger">{d.error}</p>
-                              )}
+                              {d.status === "failed" && d.error && <FailureReason message={d.error} />}
                             </div>
                           </div>
                         </td>

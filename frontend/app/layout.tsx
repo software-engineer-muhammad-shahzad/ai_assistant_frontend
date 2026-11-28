@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import "./globals.css";
-import { AppShell } from "@/components/layout/app-shell";
+import { AuthProvider } from "@/components/auth/auth-provider";
+import { AppFrame } from "@/components/layout/app-frame";
 import { ToastProvider } from "@/components/ui/toast";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-script";
 
@@ -18,7 +20,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body>
         <ToastProvider>
-          <AppShell>{children}</AppShell>
+          {/* The login system reads the current address, so it renders at request time. */}
+          <Suspense fallback={null}>
+            <AuthProvider>
+              <AppFrame>{children}</AppFrame>
+            </AuthProvider>
+          </Suspense>
         </ToastProvider>
       </body>
     </html>

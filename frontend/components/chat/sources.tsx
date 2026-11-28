@@ -53,11 +53,11 @@ export function Sources({ sources, messageId }: { sources: Source[]; messageId: 
                 />
               </button>
               {isOpen && (
-                <blockquote
+                <blockquote dir="auto"
                   id={panelId}
                   className="mt-1.5 rounded-md border-l-4 border-primary bg-surface-muted px-3 py-2 text-sm leading-relaxed"
                 >
-                  “{s.quote}”
+                  {s.quote ? `“${s.quote}”` : "The original passage is no longer available (the document was changed or removed)."}
                 </blockquote>
               )}
             </li>
