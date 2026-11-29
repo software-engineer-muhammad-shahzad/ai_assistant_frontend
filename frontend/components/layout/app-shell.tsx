@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { ArchiveReminderBanner } from "./archive-reminder";
 import { StorageBanner } from "./storage-banner";
 import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime } from "@/lib/format";
 import { Brand } from "./brand";
 import { SidebarBody } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
@@ -116,6 +116,7 @@ export function PageContainer({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Every page starts with this: the title, one line about the page, and the main action on the right. */
 export function PageHeader({
   title,
   description,
@@ -126,16 +127,14 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-1 basis-64">
+        <h1 dir="auto" className="break-words text-left text-2xl font-semibold tracking-tight">
           {title}
         </h1>
-        {description && (
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        )}
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions}
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }

@@ -8,7 +8,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import type { ChatHistory } from "@/lib/chat-history";
 import type { Chat } from "@/lib/types";
-import { cn, formatDateTime, groupByAge } from "@/lib/utils";
+import { formatDateTime, formatRelative, groupByAge } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /** A chat that is not saved yet has a temporary id (only saved chats can be renamed or deleted). */
 const isSaved = (id: string) => /^\d+$/.test(id);
@@ -142,7 +143,7 @@ export function ChatSidebar({
           type="button"
           onClick={() => onSelect(c.id)}
           aria-current={active ? "true" : undefined}
-          title={`${c.title}\n${formatDateTime(c.updatedAt)}`}
+          title={[c.title, formatRelative(c.updatedAt), formatDateTime(c.updatedAt)].filter(Boolean).join("\n")}
           className={cn(
             "block w-full rounded-md px-3 py-1.5 text-left text-sm leading-snug transition-colors",
             active ? "bg-accent font-medium text-accent-foreground shadow-[inset_3px_0_0_var(--gold)]" : "hover:bg-surface-muted",

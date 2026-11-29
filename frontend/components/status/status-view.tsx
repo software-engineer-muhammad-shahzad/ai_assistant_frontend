@@ -1,11 +1,14 @@
 "use client";
 
-import { Activity, AudioLines, Bot, CheckCircle2, Database, RefreshCw, Server, XCircle } from "lucide-react";
+import { AudioLines, Bot, CheckCircle2, Database, RefreshCw, Server, XCircle } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/card";
+import { ErrorNotice } from "@/components/ui/empty-state";
+import { StatusPill } from "@/components/ui/status-badge";
 import { useAsync } from "@/hooks/use-async";
 import { API_URL, getApiHealth, getDbHealth, getOllamaHealth, getStorageReport } from "@/lib/api";
+import { formatNumber } from "@/lib/format";
 import { getSpeechStatus } from "@/lib/speech-api";
 import { StorageCard } from "./storage-card";
 import { cn } from "@/lib/utils";
@@ -48,19 +51,9 @@ function ServiceCard<T>({
         {loading ? (
           <Skeleton className="h-6 w-24 rounded-full" />
         ) : (
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
-              ok ? "bg-success-bg text-success" : "bg-danger-bg text-danger",
-            )}
-          >
-            {ok ? (
-              <CheckCircle2 className="size-3.5" aria-hidden="true" />
-            ) : (
-              <XCircle className="size-3.5" aria-hidden="true" />
-            )}
+          <StatusPill tone={ok ? "success" : "danger"} icon={ok ? CheckCircle2 : XCircle}>
             {ok ? "Online" : "Problem"}
-          </span>
+          </StatusPill>
         )}
       </div>
 
@@ -77,7 +70,7 @@ function ServiceCard<T>({
             {details(data as T).map((d) => (
               <div key={d.label} className="contents">
                 <dt className="text-muted-foreground">{d.label}</dt>
-                <dd className="font-medium">{d.value}</dd>
+                <dd className="break-words font-medium">{d.value}</dd>
               </div>
             ))}
           </dl>
@@ -119,22 +112,15 @@ export function StatusView() {
       />
 
       {backendDown && (
-        <div
-          role="alert"
-          className="mb-6 rounded-lg border border-danger/30 bg-danger-bg p-4 text-sm text-danger"
-        >
-          <p className="font-semibold">The backend is not running</p>
-          <p className="mt-1">
-            The app could not reach <code>{API_URL}</code>. Start the API server
-            and press Re-check. From the project folder, run:
-          </p>
-          <pre className="mt-2 overflow-x-auto rounded-md bg-background/60 p-2 text-xs text-foreground">
-            uvicorn backend.main:app --reload --port 8000
-          </pre>
-        </div>
+        <ErrorNotice
+          className="mb-6"
+          title="The backend is not running"
+          message={`The app could not reach ${API_URL}. Start the API server from the project folder with "uvicorn backend.main:app --reload --port 8000", then try again.`}
+          onRetry={recheck}
+        />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 lg:grid-cols-2">
         <ServiceCard
           title="API"
           icon={Server}
@@ -150,8 +136,8 @@ export function StatusView() {
           details={(d) => [
             { label: "Type", value: "PostgreSQL + pgvector" },
             { label: "Connection", value: d.database },
-            { label: "Documents", value: d.documents.toLocaleString() },
-            { label: "Chunks", value: d.chunks.toLocaleString() },
+            { label: "Documents", value: formatNumber(d.documents) },
+            { label: "Chunks", value: formatNumber(d.chunks) },
           ]}
         />
         <ServiceCard
@@ -162,7 +148,7 @@ export function StatusView() {
           details={(d) => [
             { label: "Connection", value: d.ollama },
             { label: "Embedding model", value: d.embed_model },
-            { label: "Embedding size", value: d.embedding_size },
+            { label: "Embedding size", value: formatNumber(d.embedding_size) },
           ]}
         />
         <ServiceCard
@@ -191,10 +177,6 @@ export function StatusView() {
         <StorageCard state={storage} />
       </div>
 
-      <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
-        <Activity className="size-3.5" aria-hidden="true" />
-        Status, Knowledge Base, Chat answers and Chat history use the real backend.
-      </p>
     </PageContainer>
   );
 }

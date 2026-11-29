@@ -3,8 +3,12 @@
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DialogActions, FormError } from "@/components/ui/field";
 
-/** A yes / no question. Shows the server's error message inside the dialog. */
+/**
+ * A yes / no question. The text names what is affected; the confirm button says what it does ("Delete document").
+ * The server's error message shows inside the dialog.
+ */
 export function ConfirmDialog({
   open,
   title,
@@ -31,19 +35,15 @@ export function ConfirmDialog({
       <DialogContent>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
-        {error && (
-          <p role="alert" className="mt-3 rounded-md border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <div className="mt-6 flex justify-end gap-2">
+        <FormError message={error} className="mt-3" />
+        <DialogActions className="mt-6">
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
           <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={busy}>
             {busy && <Loader2 className="animate-spin" />} {confirmLabel}
           </Button>
-        </div>
+        </DialogActions>
       </DialogContent>
     </Dialog>
   );

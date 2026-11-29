@@ -8,7 +8,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "h-9 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground placeholder:text-muted-foreground disabled:opacity-50",
+      "h-9 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground placeholder:text-muted-foreground disabled:opacity-50 aria-[invalid=true]:border-danger",
       className,
     )}
     {...props}
@@ -23,7 +23,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      "h-9 rounded-md border border-control-border bg-surface px-3 text-sm text-foreground",
+      "h-9 max-w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground",
       className,
     )}
     {...props}

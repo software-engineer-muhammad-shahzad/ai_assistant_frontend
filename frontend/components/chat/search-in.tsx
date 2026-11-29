@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Lock, Search, X } from "lucide-react";
 import { FileIcon } from "@/components/ui/file-icon";
+import { Badge } from "@/components/ui/status-badge";
 import { useLoad } from "@/hooks/use-load";
 import { fileKindFromName, listMyChoices, type Choice } from "@/lib/api";
 import { describeSelection, shortSelection } from "@/lib/chat-sources";
@@ -122,7 +123,7 @@ function MyDocuments({ selection, onChange, refreshKey }: PanelProps) {
                   <FileIcon kind={fileKindFromName(d.file_name)} className="size-4 shrink-0" />
                   <span dir="auto" className="min-w-0 flex-1 truncate">{d.file_name}</span>
                   {d.origin === "CHAT" && (
-                    <span className="shrink-0 rounded-full bg-info-bg px-2 text-xs font-medium text-info">From chat</span>
+                    <Badge tone="info" className="shrink-0">From chat</Badge>
                   )}
                 </label>
               </li>

@@ -20,5 +20,9 @@ export function FailureReason({ message }: { message: string }) {
       </div>
     );
   }
-  return <p className="mt-1 text-xs text-danger">{message}</p>;
+  return (
+    <p title={message} className="mt-1 line-clamp-2 max-w-md text-xs text-danger">
+      {message}
+    </p>
+  );
 }

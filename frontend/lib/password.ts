@@ -21,26 +21,3 @@ export function generatePassword(length = 14): string {
   }
   return chars.join("");
 }
-
-/** Copy text; falls back to a hidden text box where the clipboard API is blocked (plain http). */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const box = document.createElement("textarea");
-    box.value = text;
-    box.style.position = "fixed";
-    box.style.opacity = "0";
-    document.body.appendChild(box);
-    box.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    box.remove();
-    return ok;
-  }
-}

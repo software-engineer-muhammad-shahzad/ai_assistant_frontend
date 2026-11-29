@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
+import { formatNumber } from "@/lib/format";
 import { PAGE_SIZES, lastPage, pageNumbers } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,7 @@ export function Pagination({
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="flex items-center gap-2 tabular-nums" aria-live="polite">
-          Showing {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
+          Showing {formatNumber(from)}–{formatNumber(to)} of {formatNumber(total)}
           {/* The place of the spinner is always kept, so nothing moves. */}
           <Loader2 className={cn("size-4", loading ? "animate-spin" : "invisible")} aria-hidden="true" />
         </p>
@@ -73,7 +74,7 @@ export function Pagination({
                       : "text-foreground hover:bg-surface-muted",
                   )}
                 >
-                  {n.toLocaleString()}
+                  {formatNumber(n)}
                 </button>
               </li>
             ),

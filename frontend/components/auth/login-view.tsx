@@ -7,6 +7,7 @@ import { Brand } from "@/components/layout/brand";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Field, FormError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ApiError } from "@/lib/api";
@@ -54,16 +55,13 @@ export function LoginView() {
         </div>
 
         <Card className="p-6">
-          <h1 className="text-lg font-semibold">Log in</h1>
+          <h1 className="text-xl font-semibold">Log in</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Use your employee number and password.
           </p>
 
           <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
-            <div>
-              <label htmlFor="employee-no" className="mb-1.5 block text-sm font-medium">
-                Employee number
-              </label>
+            <Field label="Employee number" htmlFor="employee-no">
               <Input
                 id="employee-no"
                 name="username"
@@ -75,11 +73,8 @@ export function LoginView() {
                 value={employeeNo}
                 onChange={(e) => setEmployeeNo(e.target.value)}
               />
-            </div>
-            <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
-                Password
-              </label>
+            </Field>
+            <Field label="Password" htmlFor="password">
               <PasswordInput
                 id="password"
                 name="password"
@@ -88,13 +83,9 @@ export function LoginView() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-            </div>
+            </Field>
 
-            {error && (
-              <p role="alert" className="rounded-md border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">
-                {error}
-              </p>
-            )}
+            <FormError message={error} />
 
             <Button type="submit" className="w-full" size="lg" disabled={busy || !employeeNo.trim() || !password}>
               {busy && <Loader2 className="animate-spin" />} {busy ? "Logging in…" : "Log in"}

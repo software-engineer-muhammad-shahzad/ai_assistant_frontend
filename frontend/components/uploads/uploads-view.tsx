@@ -5,14 +5,16 @@ import Link from "next/link";
 import { FolderUp, Info, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
-import { Card, Skeleton } from "@/components/ui/card";
-import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
-import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState, ErrorNotice, LoadingRows } from "@/components/ui/empty-state";
 import { FailureReason } from "@/components/ui/failure-reason";
 import { FileIcon } from "@/components/ui/file-icon";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { useToast } from "@/components/ui/toast";
 import { Pagination } from "@/components/ui/pagination";
+import { RowMenu } from "@/components/ui/row-menu";
+import { Badge, StatusBadge } from "@/components/ui/status-badge";
+import { DataTable, Td, Th, Truncate } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
 import { useDocumentSummary } from "@/hooks/use-document-summary";
 import { useLoad } from "@/hooks/use-load";
 import { useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
@@ -27,8 +29,9 @@ import {
   replaceMyDocument,
   uploadMyDocuments,
 } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import type { DocStatus, MyDocument } from "@/lib/types";
-import { cn, daysUntil, formatDateTime, isStorageFullMessage } from "@/lib/utils";
+import { cn, daysUntil, isStorageFullMessage } from "@/lib/utils";
 
 const DOC_STATUSES: DocStatus[] = ["ready", "processing", "failed", "pending", "archived"];
 const statusOf = (d: MyDocument): DocStatus => {
@@ -41,7 +44,7 @@ function ExpiryLabel({ iso }: { iso: string | null }) {
   if (!iso) return <span>—</span>;
   const days = daysUntil(iso);
   return (
-    <span className={cn(days <= 1 && "font-medium text-warning")}>
+    <span className={cn(days <= 1 && "font-medium text-warning")} title={formatDateTime(iso)}>
       {days === 0 ? "Expires today" : `Expires in ${days} ${days === 1 ? "day" : "days"}`}
     </span>
   );
@@ -166,29 +169,20 @@ export function UploadsView() {
       />
 
       <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-info-bg p-3 text-sm text-info">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <Info className="mt-1 size-4 shrink-0" aria-hidden="true" />
         <p>
           Your files are deleted automatically {UPLOAD_RETENTION_DAYS} days after you upload or
           replace them. You can delete them earlier at any time.
         </p>
       </div>
 
-      {!data && !list.error && (
-        <Card className="space-y-3 p-4" aria-busy="true" aria-label="Loading uploads">
-          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12" />)}
-        </Card>
-      )}
-
       {list.error && (
-        <ErrorNotice
-          title="Could not load your uploads"
-          message={list.error}
-          action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>}
-        />
+        <ErrorNotice className="mb-4" title="Could not load your uploads" message={list.error} onRetry={list.reload} />
       )}
+      {!data && !list.error && <LoadingRows label="Loading uploads" rows={4} />}
 
       {data && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-clip">
           {data.items.length === 0 && data.total > 0 ? (
             <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
           ) : data.items.length === 0 ? (
@@ -199,79 +193,73 @@ export function UploadsView() {
               action={<Button onClick={() => pickRef.current?.click()}><Upload /> Upload files</Button>}
             />
           ) : (
-            <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
-              <table className="w-full min-w-[760px] text-sm">
-                <caption className="sr-only">Your uploaded files</caption>
-                <thead>
-                  <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
-                    <th scope="col" className="px-4 py-2.5 font-medium">File</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Uploaded</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Expires</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((d) => (
-                    <tr key={d.doc_id} className="border-b border-border align-top last:border-0">
-                      <td className="px-4 py-3">
-                        <div className="flex items-start gap-3">
-                          <FileIcon kind={fileKindFromName(d.file_name)} className="mt-0.5" />
-                          <div className="min-w-0">
-                            <p className="font-medium break-words">{d.file_name}</p>
-                            {d.origin === "CHAT" && (
-                              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                                <span className="rounded-full bg-info-bg px-2 py-0.5 font-medium text-info">From chat</span>
-                                {d.chat_session_id && d.chat_title ? (
-                                  <Link href={`/?chat=${d.chat_session_id}`} className="font-medium text-primary hover:underline" dir="auto">
-                                    Open chat: {d.chat_title}
-                                  </Link>
-                                ) : (
-                                  <span className="text-muted-foreground">
-                                    {d.chat_session_id ? "The chat was deleted" : "Not used in a chat yet"}
-                                  </span>
-                                )}
-                              </p>
+            <DataTable
+              caption="Your uploaded files"
+              minWidth={700}
+              busy={list.switching}
+              head={
+                <>
+                  <Th>File</Th>
+                  <Th>Status</Th>
+                  <Th>Uploaded</Th>
+                  <Th>Expires</Th>
+                  <Th numeric><span className="sr-only">Actions</span></Th>
+                </>
+              }
+            >
+              {data.items.map((d) => (
+                <tr key={d.doc_id}>
+                  <Td>
+                    <div className="flex items-center gap-3">
+                      <FileIcon kind={fileKindFromName(d.file_name)} />
+                      <div className="min-w-0">
+                        <Truncate text={d.file_name} className="max-w-[18rem] font-medium xl:max-w-[26rem]" />
+                        {d.origin === "CHAT" && (
+                          <p className="mt-1 flex items-center gap-2 text-xs">
+                            <Badge tone="info">From chat</Badge>
+                            {d.chat_session_id && d.chat_title ? (
+                              <Link
+                                href={`/?chat=${d.chat_session_id}`}
+                                title={`Open chat: ${d.chat_title}`}
+                                className="block max-w-[16rem] truncate font-medium text-primary hover:underline"
+                              >
+                                Open chat: <bdi>{d.chat_title}</bdi>
+                              </Link>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                {d.chat_session_id ? "The chat was deleted" : "Not used in a chat yet"}
+                              </span>
                             )}
-                            {statusOf(d) === "failed" && d.error_message && (
-                              <FailureReason message={d.error_message} />
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3"><StatusBadge status={statusOf(d)} /></td>
-                      <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.uploaded_at)}</td>
-                      <td className="whitespace-nowrap px-4 py-3"><ExpiryLabel iso={d.expires_at} /></td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={busy || isActive(d)}
-                            onClick={() => { setReplaceTarget(d); replaceRef.current?.click(); }}
-                            aria-label={`Replace ${d.file_name} with a new version`}
-                          >
-                            <RefreshCw /> Replace
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-danger hover:bg-danger-bg"
-                            disabled={busy}
-                            onClick={() => setToDelete(d)}
-                            aria-label={`Delete ${d.file_name}`}
-                          >
-                            <Trash2 /> Delete
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          </p>
+                        )}
+                        {statusOf(d) === "failed" && d.error_message && <FailureReason message={d.error_message} />}
+                      </div>
+                    </div>
+                  </Td>
+                  <Td><StatusBadge status={statusOf(d)} /></Td>
+                  <Td className="whitespace-nowrap">{formatDateTime(d.uploaded_at)}</Td>
+                  <Td className="whitespace-nowrap"><ExpiryLabel iso={d.expires_at} /></Td>
+                  <Td numeric>
+                    <RowMenu
+                      label={`Actions for ${d.file_name}`}
+                      actions={[
+                        {
+                          label: "Replace with a new version",
+                          icon: RefreshCw,
+                          disabled: busy || isActive(d),
+                          reason: "This file is being processed.",
+                          onSelect: () => {
+                            setReplaceTarget(d);
+                            replaceRef.current?.click();
+                          },
+                        },
+                        { label: "Delete", icon: Trash2, danger: true, disabled: busy, onSelect: () => setToDelete(d) },
+                      ]}
+                    />
+                  </Td>
+                </tr>
+              ))}
+            </DataTable>
           )}
           {data.total > 0 && (
             <Pagination
@@ -286,13 +274,15 @@ export function UploadsView() {
         </Card>
       )}
 
-      <ConfirmDeleteDialog
+      <ConfirmDialog
         open={toDelete !== null}
         title="Delete this file?"
         description={toDelete ? `“${toDelete.file_name}” will be removed permanently.` : ""}
+        confirmLabel="Delete file"
+        danger
         busy={busy}
         onCancel={() => setToDelete(null)}
-        onConfirm={() => toDelete && confirmDelete(toDelete)}
+        onConfirm={() => toDelete && void confirmDelete(toDelete)}
       />
     </PageContainer>
   );

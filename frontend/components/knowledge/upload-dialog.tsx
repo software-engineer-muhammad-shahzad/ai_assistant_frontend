@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActions, FormError } from "@/components/ui/field";
 import { FileIcon } from "@/components/ui/file-icon";
 import {
   KNOWLEDGE_ACCEPT,
@@ -16,7 +17,8 @@ import {
   MAX_UPLOAD_MB,
   fileKindFromName,
 } from "@/lib/api";
-import { cn, formatBytes } from "@/lib/utils";
+import { formatBytes } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 const MAX_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 
@@ -113,7 +115,7 @@ export function UploadDialog({
           }}
           className={cn(
             "mt-4 flex flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-8 text-center transition-colors",
-            dragging ? "border-primary bg-accent" : "border-border bg-surface-muted",
+            dragging ? "border-primary bg-accent" : "border-control-border bg-surface-muted",
           )}
         >
           <UploadCloud className="size-8 text-muted-foreground" aria-hidden="true" />
@@ -165,7 +167,7 @@ export function UploadDialog({
                 className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm"
               >
                 <FileIcon kind={fileKindFromName(f.name)} className="size-4" />
-                <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                <span dir="auto" title={f.name} className="min-w-0 flex-1 truncate text-left">{f.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {formatBytes(f.size)}
                 </span>
@@ -183,13 +185,9 @@ export function UploadDialog({
           </ul>
         )}
 
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-danger">
-            {error}
-          </p>
-        )}
+        <FormError message={error} className="mt-3" />
 
-        <div className="mt-5 flex justify-end gap-2">
+        <DialogActions className="mt-5">
           <Button variant="secondary" onClick={() => close(false)} disabled={uploading}>
             Cancel
           </Button>
@@ -199,7 +197,7 @@ export function UploadDialog({
               ? "Uploading…"
               : `Upload ${files.length || ""} ${files.length === 1 ? "file" : "files"}`.replace("  ", " ")}
           </Button>
-        </div>
+        </DialogActions>
       </DialogContent>
     </Dialog>
   );

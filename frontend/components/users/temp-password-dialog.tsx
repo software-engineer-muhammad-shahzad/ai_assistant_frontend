@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { copyText } from "@/lib/password";
+import { DialogActions } from "@/components/ui/field";
+import { copyText } from "@/lib/clipboard";
 
 /** Shows a temporary password ONCE (it cannot be shown again). */
 export function TempPasswordDialog({
@@ -49,9 +50,9 @@ export function TempPasswordDialog({
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           This password is shown only once. The user must choose a new password at the first login.
         </p>
-        <div className="mt-5 flex justify-end">
+        <DialogActions className="mt-5">
           <Button onClick={onClose}>Done</Button>
-        </div>
+        </DialogActions>
       </DialogContent>
     </Dialog>
   );

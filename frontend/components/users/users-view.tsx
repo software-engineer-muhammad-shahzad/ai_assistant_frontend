@@ -2,39 +2,27 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Lock, Search, ShieldCheck, UserCheck, UserPlus, Users } from "lucide-react";
+import { Lock, ShieldCheck, UserCheck, UserPlus, Users } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
-import { Badge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, Skeleton } from "@/components/ui/card";
-import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
-import { Input, Select } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { EmptyState, ErrorNotice, LoadingRows } from "@/components/ui/empty-state";
+import { Select } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
+import { SearchInput } from "@/components/ui/search-input";
+import { StatCard } from "@/components/ui/stat-card";
+import { DataTable, Td, Th, Truncate } from "@/components/ui/table";
 import { useLoad } from "@/hooks/use-load";
 import { oneOf, useKeepPageInRange, useSearchBox, useUrlList } from "@/hooks/use-url-list";
 import { listDepartments, listUsers } from "@/lib/auth-api";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import type { AuthUser, Role, UserStatus } from "@/lib/types";
-import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { RoleBadge, UserStatusBadge } from "./badges";
 import { CreateUserDialog } from "./create-user-dialog";
 import { TempPasswordDialog } from "./temp-password-dialog";
 
 const ROLES = ["ADMIN", "USER"] as const;
 const STATUSES = ["active", "disabled", "locked", "expired"] as const;
-
-function StatCard({ label, value, icon: Icon }: { label: string; value: number | null; icon: typeof Users }) {
-  return (
-    <Card className="flex items-center gap-4 p-4">
-      <div className="flex size-10 items-center justify-center rounded-md bg-accent text-accent-foreground">
-        <Icon className="size-5" aria-hidden="true" />
-      </div>
-      <div>
-        <p className="text-2xl font-semibold tabular-nums">{value === null ? "—" : value.toLocaleString()}</p>
-        <p className="text-sm text-muted-foreground">{label}</p>
-      </div>
-    </Card>
-  );
-}
 
 export function UsersView() {
   const url = useUrlList();
@@ -99,19 +87,8 @@ export function UsersView() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-52 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <label htmlFor="u-search" className="sr-only">Search users</label>
-          <Input
-            id="u-search"
-            type="search"
-            placeholder="Search name, employee number or designation…"
-            className="pl-9"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div>
+        <SearchInput id="u-search" label="Search users" placeholder="Search name, employee number or designation…" value={search} onChange={setSearch} />
+        <div className="min-w-0 max-w-full sm:max-w-72">
           <label htmlFor="u-dept" className="sr-only">Filter by department</label>
           <Select id="u-dept" value={department} onChange={(e) => url.set({ department: e.target.value })}>
             <option value="">All departments</option>
@@ -120,7 +97,7 @@ export function UsersView() {
             ))}
           </Select>
         </div>
-        <div>
+        <div className="min-w-0 max-w-full sm:max-w-72">
           <label htmlFor="u-role" className="sr-only">Filter by role</label>
           <Select id="u-role" value={role} onChange={(e) => url.set({ role: e.target.value })}>
             <option value="">All roles</option>
@@ -128,7 +105,7 @@ export function UsersView() {
             <option value="USER">User</option>
           </Select>
         </div>
-        <div>
+        <div className="min-w-0 max-w-full sm:max-w-72">
           <label htmlFor="u-status" className="sr-only">Filter by status</label>
           <Select id="u-status" value={status} onChange={(e) => url.set({ status: e.target.value })}>
             <option value="">All statuses</option>
@@ -140,22 +117,11 @@ export function UsersView() {
         </div>
       </div>
 
-      {list.error && (
-        <ErrorNotice
-          title="Could not load users"
-          message={list.error}
-          action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>}
-        />
-      )}
-
-      {!list.data && !list.error && (
-        <Card className="space-y-3 p-4" aria-busy="true" aria-label="Loading users">
-          {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}
-        </Card>
-      )}
+      {list.error && <ErrorNotice className="mb-4" title="Could not load users" message={list.error} onRetry={list.reload} />}
+      {!list.data && !list.error && <LoadingRows label="Loading users" />}
 
       {list.data && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-clip">
           {list.data.items.length === 0 && list.data.total > 0 ? (
             <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
           ) : list.data.items.length === 0 ? (
@@ -172,51 +138,49 @@ export function UsersView() {
               }
             />
           ) : (
-            <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
-              <table className="w-full min-w-[1100px] text-sm">
-                <caption className="sr-only">Users</caption>
-                <thead>
-                  <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
-                    <th scope="col" className="px-4 py-2.5 font-medium">Name</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Employee no.</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Department</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Designation</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Role</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Last login</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Questions</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Uploads</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Temporary access</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.data.items.map((u) => (
-                    <tr key={u.user_id} className="border-b border-border last:border-0 hover:bg-surface-muted/50">
-                      <td className="px-4 py-3">
-                        <Link href={`/users/${u.user_id}`} className="font-medium text-primary hover:underline">
-                          {u.full_name}
-                        </Link>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">{u.employee_no}</td>
-                      <td className="px-4 py-3">{u.department ?? "—"}</td>
-                      <td className="px-4 py-3">{u.designation}</td>
-                      <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
-                      <td className="px-4 py-3"><UserStatusBadge status={u.status} /></td>
-                      <td className="whitespace-nowrap px-4 py-3">{u.last_login_at ? formatDateTime(u.last_login_at) : "Never"}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{u.question_count}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{u.upload_count}</td>
-                      <td className="px-4 py-3">
-                        {u.knowledge_permission_until ? (
-                          <Badge title="Manage Knowledge Base">Until {formatDate(u.knowledge_permission_until)}</Badge>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Users"
+              minWidth={900}
+              busy={list.switching}
+              head={
+                <>
+                  <Th>Name</Th>
+                  <Th>Department</Th>
+                  <Th>Role</Th>
+                  <Th>Status</Th>
+                  <Th>Last login</Th>
+                  <Th numeric>Questions</Th>
+                  <Th numeric>Uploads</Th>
+                </>
+              }
+            >
+              {list.data.items.map((u) => (
+                <tr key={u.user_id}>
+                  <Td>
+                    <Link href={`/users/${u.user_id}`} className="block font-medium text-primary hover:underline">
+                      <Truncate text={u.full_name} className="max-w-[13rem]" />
+                    </Link>
+                    <span className="block text-xs text-muted-foreground">{u.employee_no}</span>
+                  </Td>
+                  <Td>
+                    <Truncate text={u.department ?? "—"} className="max-w-[11rem]" />
+                    <Truncate text={u.designation} className="max-w-[11rem] text-xs text-muted-foreground" />
+                  </Td>
+                  <Td><RoleBadge role={u.role} /></Td>
+                  <Td>
+                    <UserStatusBadge status={u.status} />
+                    {u.knowledge_permission_until && (
+                      <span className="mt-1 block whitespace-nowrap text-xs text-muted-foreground" title="Temporary access to manage the Knowledge Base">
+                        Access until {formatDate(u.knowledge_permission_until)}
+                      </span>
+                    )}
+                  </Td>
+                  <Td className="whitespace-nowrap">{u.last_login_at ? formatDateTime(u.last_login_at) : "Never"}</Td>
+                  <Td numeric>{formatNumber(u.question_count)}</Td>
+                  <Td numeric>{formatNumber(u.upload_count)}</Td>
+                </tr>
+              ))}
+            </DataTable>
           )}
           {list.data.total > 0 && (
             <Pagination

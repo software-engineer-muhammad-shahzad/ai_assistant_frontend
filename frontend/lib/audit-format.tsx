@@ -26,7 +26,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AuditEvent } from "./types";
-import { formatDateTime } from "./utils";
+import { formatDateTime } from "./format";
 
 export const ACTIONS = [
   "LOGIN", "LOGIN_FAILED", "ACCOUNT_LOCKED", "LOGOUT", "PASSWORD_CHANGED", "PASSWORD_RESET",

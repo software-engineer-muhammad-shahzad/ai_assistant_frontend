@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Circle, KeyRound, Loader2 } from "lucide-react";
+import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Brand } from "@/components/layout/brand";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Field, FormError } from "@/components/ui/field";
 import { PasswordInput } from "@/components/ui/password-input";
 import { changePassword } from "@/lib/auth-api";
 import { cn } from "@/lib/utils";
@@ -100,20 +101,15 @@ export function ChangePasswordView() {
       )}
 
       <form onSubmit={submit} className={cn("space-y-4", forced && "mt-5")} noValidate>
-        <div>
-          <label htmlFor="current" className="mb-1.5 block text-sm font-medium">
-            {forced ? "Temporary password" : "Current password"}
-          </label>
+        <Field label={forced ? "Temporary password" : "Current password"} htmlFor="current">
           <PasswordInput id="current" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="new" className="mb-1.5 block text-sm font-medium">New password</label>
+        </Field>
+        <Field label="New password" htmlFor="new">
           <PasswordInput id="new" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="confirm" className="mb-1.5 block text-sm font-medium">Confirm new password</label>
+        </Field>
+        <Field label="Confirm new password" htmlFor="confirm" error={confirm && confirm !== next ? "The two new passwords are not the same." : null}>
           <PasswordInput id="confirm" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        </div>
+        </Field>
 
         <ul className="space-y-1 text-sm" aria-label="Password rules">
           <Rule ok={longEnough}>At least 10 characters</Rule>
@@ -122,11 +118,7 @@ export function ChangePasswordView() {
           <Rule ok={matches}>Both new passwords are the same</Rule>
         </ul>
 
-        {error && (
-          <p role="alert" className="rounded-md border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        )}
+        <FormError message={error} />
 
         <Button type="submit" className="w-full" disabled={!valid || busy}>
           {busy && <Loader2 className="animate-spin" />} Change password
@@ -143,7 +135,7 @@ export function ChangePasswordView() {
   if (forced) return form;
   return (
     <PageContainer>
-      <PageHeader title="Change password" description="Choose a new password for your account." actions={<KeyRound className="size-5 text-muted-foreground" aria-hidden="true" />} />
+      <PageHeader title="Change password" description="Choose a new password for your account." />
       {form}
     </PageContainer>
   );

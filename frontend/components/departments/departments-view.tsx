@@ -1,18 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Loader2, Pencil, Plus, Power } from "lucide-react";
+import { Building2, CheckCircle2, CircleSlash, Loader2, Pencil, Plus, Power } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
-import { Card, Skeleton } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
+import { EmptyState, ErrorNotice, LoadingRows } from "@/components/ui/empty-state";
+import { DialogActions, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RowMenu } from "@/components/ui/row-menu";
+import { StatusPill } from "@/components/ui/status-badge";
+import { DataTable, Td, Th, Truncate } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { useLoad } from "@/hooks/use-load";
 import { createDepartment, listDepartments, updateDepartment } from "@/lib/auth-api";
+import { formatNumber } from "@/lib/format";
 import type { Department } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 /** Add (department = null) or rename a department. */
 function NameDialog({
@@ -49,17 +53,25 @@ function NameDialog({
         <DialogTitle>{department ? "Rename department" : "Add department"}</DialogTitle>
         <DialogDescription>Departments are used to group users and to filter the activity log.</DialogDescription>
         <form onSubmit={submit} className="mt-4 space-y-4" noValidate>
-          <div>
-            <label htmlFor="dept-name" className="mb-1.5 block text-sm font-medium">Name</label>
-            <Input id="dept-name" autoFocus maxLength={150} value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          {error && <p role="alert" className="rounded-md border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
-          <div className="flex justify-end gap-2">
+          <Field label="Name" htmlFor="dept-name" error={error}>
+            <Input
+              id="dept-name"
+              dir="auto"
+              autoFocus
+              maxLength={150}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
+            />
+          </Field>
+          <DialogActions>
             <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy || !name.trim()}>
               {busy && <Loader2 className="animate-spin" />} {department ? "Save" : "Add"}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>
@@ -93,59 +105,53 @@ export function DepartmentsView() {
         actions={<Button onClick={() => setDialog({ department: null })}><Plus /> Add department</Button>}
       />
 
-      {list.error && (
-        <ErrorNotice title="Could not load departments" message={list.error}
-          action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>} />
-      )}
-      {!list.data && !list.error && (
-        <Card className="space-y-3 p-4" aria-busy="true" aria-label="Loading departments">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-11" />)}
-        </Card>
-      )}
+      {list.error && <ErrorNotice className="mb-4" title="Could not load departments" message={list.error} onRetry={list.reload} />}
+      {!list.data && !list.error && <LoadingRows label="Loading departments" rows={3} />}
 
       {list.data && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-clip">
           {list.data.length === 0 ? (
             <EmptyState icon={Building2} title="No departments yet" description="Add the first department."
               action={<Button onClick={() => setDialog({ department: null })}><Plus /> Add department</Button>} />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
-                <caption className="sr-only">Departments</caption>
-                <thead>
-                  <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
-                    <th scope="col" className="px-4 py-2.5 font-medium">Name</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Users</th>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.data.map((d) => (
-                    <tr key={d.department_id} className="border-b border-border last:border-0">
-                      <td className="px-4 py-3 font-medium">{d.name}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{d.user_count ?? 0}</td>
-                      <td className="px-4 py-3">
-                        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", d.is_active ? "bg-success-bg text-success" : "bg-surface-muted text-muted-foreground")}>
-                          {d.is_active ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => setDialog({ department: d })} aria-label={`Rename ${d.name}`}>
-                            <Pencil /> Rename
-                          </Button>
-                          <Button variant="ghost" size="sm" disabled={busyId === d.department_id} onClick={() => toggle(d)}
-                            aria-label={`${d.is_active ? "Deactivate" : "Activate"} ${d.name}`}>
-                            <Power /> {d.is_active ? "Deactivate" : "Activate"}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Departments"
+              minWidth={480}
+              head={
+                <>
+                  <Th className="w-full">Name</Th>
+                  <Th numeric>Users</Th>
+                  <Th>Status</Th>
+                  <Th numeric><span className="sr-only">Actions</span></Th>
+                </>
+              }
+            >
+              {list.data.map((d) => (
+                <tr key={d.department_id}>
+                  <Td><Truncate text={d.name} className="max-w-[32rem] font-medium" /></Td>
+                  <Td numeric>{formatNumber(d.user_count ?? 0)}</Td>
+                  <Td>
+                    <StatusPill tone={d.is_active ? "success" : "neutral"} icon={d.is_active ? CheckCircle2 : CircleSlash}>
+                      {d.is_active ? "Active" : "Inactive"}
+                    </StatusPill>
+                  </Td>
+                  <Td numeric>
+                    <RowMenu
+                      label={`Actions for ${d.name}`}
+                      actions={[
+                        { label: "Rename", icon: Pencil, onSelect: () => setDialog({ department: d }) },
+                        {
+                          label: d.is_active ? "Deactivate" : "Activate",
+                          icon: Power,
+                          disabled: busyId === d.department_id,
+                          onSelect: () => void toggle(d),
+                        },
+                      ]}
+                    />
+                  </Td>
+                </tr>
+              ))}
+            </DataTable>
           )}
         </Card>
       )}

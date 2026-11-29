@@ -4,27 +4,15 @@ import { useState } from "react";
 import { Check, Copy, Dices, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DialogActions, Field, FormError } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { createUser } from "@/lib/auth-api";
-import { copyText, generatePassword } from "@/lib/password";
+import { copyText } from "@/lib/clipboard";
+import { generatePassword } from "@/lib/password";
+import { endOfDayIso } from "@/lib/format";
 import type { AuthUser, Department, Role } from "@/lib/types";
 
 const EMPLOYEE_NO = /^[a-z0-9][a-z0-9._@-]{2,49}$/i;
-
-/** End of the chosen day (local time) as an ISO string. */
-export function endOfDayIso(date: string): string {
-  return new Date(`${date}T23:59:59`).toISOString();
-}
-
-function Field({ label, htmlFor, children, hint }: { label: string; htmlFor: string; children: React.ReactNode; hint?: string }) {
-  return (
-    <div>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium">{label}</label>
-      {children}
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
 
 export function CreateUserDialog({
   open,
@@ -48,28 +36,36 @@ export function CreateUserDialog({
   const [expires, setExpires] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null); // from the server
+  const [tried, setTried] = useState(false); // "Create user" was pressed: every wrong field says so
+  const [left, setLeft] = useState<Record<string, boolean>>({}); // a field says so once it was left
 
   const active = departments.filter((d) => d.is_active);
 
   function reset() {
     setFirst(""); setLast(""); setEmployeeNo(""); setDepartment(""); setDesignation("");
-    setRole("USER"); setPassword(""); setExpires(""); setError(null);
+    setRole("USER"); setPassword(""); setExpires(""); setError(null); setTried(false); setLeft({});
   }
 
-  function problem(): string | null {
-    if (!EMPLOYEE_NO.test(employeeNo.trim()))
-      return "Employee number: 3-50 characters; letters, numbers and . _ @ - only.";
-    if (!department) return "Choose a department.";
-    if (password.length < 10 || !/\p{L}/u.test(password) || !/\d/.test(password))
-      return "The temporary password needs at least 10 characters with letters and numbers.";
-    return null;
-  }
+  // Same rules as the backend.
+  const problems = {
+    first: first.trim() ? null : "Enter the first name.",
+    last: last.trim() ? null : "Enter the last name.",
+    employeeNo: EMPLOYEE_NO.test(employeeNo.trim()) ? null : "3-50 characters; letters, numbers and . _ @ - only.",
+    department: department ? null : "Choose a department.",
+    designation: designation.trim() ? null : "Enter the designation.",
+    password:
+      password.length >= 10 && /\p{L}/u.test(password) && /\d/.test(password)
+        ? null
+        : "At least 10 characters, with letters and numbers.",
+  };
+  const shown = (name: keyof typeof problems) => (tried || left[name] ? problems[name] : null);
+  const leave = (name: keyof typeof problems) => () => setLeft((l) => ({ ...l, [name]: true }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const p = problem();
-    if (p) return setError(p);
+    setTried(true);
+    if (Object.values(problems).some(Boolean)) return;
     setBusy(true);
     setError(null);
     try {
@@ -96,32 +92,32 @@ export function CreateUserDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-w-xl">
         <DialogTitle>Add user</DialogTitle>
         <DialogDescription>
           The user logs in with the employee number and must choose a new password at the first login.
         </DialogDescription>
 
         <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2" noValidate>
-          <Field label="First name" htmlFor="cu-first">
-            <Input id="cu-first" required value={first} onChange={(e) => setFirst(e.target.value)} />
+          <Field label="First name" htmlFor="cu-first" error={shown("first")}>
+            <Input id="cu-first" dir="auto" required value={first} onBlur={leave("first")} onChange={(e) => setFirst(e.target.value)} />
           </Field>
-          <Field label="Last name" htmlFor="cu-last">
-            <Input id="cu-last" required value={last} onChange={(e) => setLast(e.target.value)} />
+          <Field label="Last name" htmlFor="cu-last" error={shown("last")}>
+            <Input id="cu-last" dir="auto" required value={last} onBlur={leave("last")} onChange={(e) => setLast(e.target.value)} />
           </Field>
-          <Field label="Employee number" htmlFor="cu-emp" hint="This is the login name.">
-            <Input id="cu-emp" required autoCapitalize="none" value={employeeNo} onChange={(e) => setEmployeeNo(e.target.value)} />
+          <Field label="Employee number" htmlFor="cu-emp" hint="This is the login name." error={shown("employeeNo")}>
+            <Input id="cu-emp" required autoCapitalize="none" value={employeeNo} onBlur={leave("employeeNo")} onChange={(e) => setEmployeeNo(e.target.value)} />
           </Field>
-          <Field label="Department" htmlFor="cu-dept">
-            <Select id="cu-dept" required className="w-full" value={department} onChange={(e) => setDepartment(e.target.value)}>
+          <Field label="Department" htmlFor="cu-dept" error={shown("department")}>
+            <Select id="cu-dept" required className="w-full" value={department} onBlur={leave("department")} onChange={(e) => setDepartment(e.target.value)}>
               <option value="">Choose…</option>
               {active.map((d) => (
                 <option key={d.department_id} value={d.department_id}>{d.name}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Designation" htmlFor="cu-des">
-            <Input id="cu-des" required value={designation} onChange={(e) => setDesignation(e.target.value)} />
+          <Field label="Designation" htmlFor="cu-des" error={shown("designation")}>
+            <Input id="cu-des" dir="auto" required value={designation} onBlur={leave("designation")} onChange={(e) => setDesignation(e.target.value)} />
           </Field>
           <Field label="Role" htmlFor="cu-role">
             <Select id="cu-role" className="w-full" value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -130,9 +126,9 @@ export function CreateUserDialog({
             </Select>
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Temporary password" htmlFor="cu-pw" hint="At least 10 characters with letters and numbers.">
+            <Field label="Temporary password" htmlFor="cu-pw" hint="At least 10 characters with letters and numbers." error={shown("password")}>
               <div className="flex gap-2">
-                <Input id="cu-pw" required autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} className="font-mono" />
+                <Input id="cu-pw" required autoComplete="off" spellCheck={false} aria-invalid={shown("password") ? true : undefined} value={password} onBlur={leave("password")} onChange={(e) => setPassword(e.target.value)} className="font-mono" />
                 <Button variant="secondary" onClick={() => setPassword(generatePassword())}>
                   <Dices /> Generate
                 </Button>
@@ -156,18 +152,15 @@ export function CreateUserDialog({
             </Field>
           </div>
 
-          {error && (
-            <p role="alert" className="rounded-md border border-danger/30 bg-danger-bg px-3 py-2 text-sm text-danger sm:col-span-2">
-              {error}
-            </p>
-          )}
+          <FormError message={error} className="sm:col-span-2" />
 
-          <div className="flex justify-end gap-2 sm:col-span-2">
+          {/* Pressing a button must not first "leave" a field: its message would push the button away from the pointer. */}
+          <DialogActions className="sm:col-span-2" onMouseDown={(e) => e.preventDefault()}>
             <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy || !first.trim() || !last.trim() || !designation.trim() || !employeeNo.trim() || !password}>
               {busy && <Loader2 className="animate-spin" />} Create user
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

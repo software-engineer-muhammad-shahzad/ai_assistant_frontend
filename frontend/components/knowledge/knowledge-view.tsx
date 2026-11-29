@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, BookOpen, Files, Layers, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, BookOpen, Files, Layers, RefreshCw, Trash2, Upload } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
-import { FILE_KIND_LABEL, FileIcon } from "@/components/ui/file-icon";
 import { FailureReason } from "@/components/ui/failure-reason";
-import { Input, Select } from "@/components/ui/input";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { useToast } from "@/components/ui/toast";
+import { FILE_KIND_LABEL, FileIcon } from "@/components/ui/file-icon";
+import { Select } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
+import { RowMenu } from "@/components/ui/row-menu";
+import { SearchInput } from "@/components/ui/search-input";
+import { StatCard } from "@/components/ui/stat-card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { DataTable, Td, Th, Truncate } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
 import { useDocumentSummary } from "@/hooks/use-document-summary";
 import { useLoad } from "@/hooks/use-load";
 import { oneOf, useKeepPageInRange, useSearchBox, useUrlList } from "@/hooks/use-url-list";
@@ -22,44 +27,15 @@ import {
   reindexDoc,
   uploadDocuments,
 } from "@/lib/api";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import type { DocStatus, FileKind, KnowledgeDoc } from "@/lib/types";
-import { cn, formatDate, isStorageFullMessage } from "@/lib/utils";
-import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
+import { isStorageFullMessage } from "@/lib/utils";
 import { KnowledgeSkeleton } from "./knowledge-skeleton";
 import { UploadDialog } from "./upload-dialog";
 
 const STATUS_FILTERS = ["ready", "processing", "pending", "failed"] as const;
 const isActive = (s: DocStatus) => s === "pending" || s === "processing";
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  tone = "default",
-}: {
-  label: string;
-  value: number | null;
-  icon: typeof Files;
-  tone?: "default" | "danger";
-}) {
-  return (
-    <Card className="flex items-center gap-4 p-4">
-      <div
-        className={
-          tone === "danger" && (value ?? 0) > 0
-            ? "flex size-10 items-center justify-center rounded-md bg-danger-bg text-danger"
-            : "flex size-10 items-center justify-center rounded-md bg-accent text-accent-foreground"
-        }
-      >
-        <Icon className="size-5" aria-hidden="true" />
-      </div>
-      <div>
-        <p className="text-2xl font-semibold tabular-nums">{value === null ? "—" : value.toLocaleString()}</p>
-        <p className="text-sm text-muted-foreground">{label}</p>
-      </div>
-    </Card>
-  );
-}
+const NOT_STORED = "The original file is not stored. Upload it again.";
 
 export function KnowledgeView() {
   const url = useUrlList();
@@ -156,41 +132,22 @@ export function KnowledgeView() {
 
       <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} onSubmit={handleUpload} />
 
-      {!data && !list.error && <KnowledgeSkeleton />}
-
       {list.error && (
-        <ErrorNotice
-          title="Could not load documents"
-          message={list.error}
-          action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>}
-        />
+        <ErrorNotice className="mb-4" title="Could not load documents" message={list.error} onRetry={list.reload} />
       )}
+      {!data && !list.error && <KnowledgeSkeleton />}
 
       {data && (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-3">
             <StatCard label="Total documents" value={summary?.total ?? null} icon={Files} />
             <StatCard label="Total chunks" value={summary?.chunks ?? null} icon={Layers} />
-            <StatCard label="Failed" value={summary?.failed ?? null} icon={AlertTriangle} tone="danger" />
+            <StatCard label="Failed" value={summary?.failed ?? null} icon={AlertTriangle} danger />
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <div className="relative min-w-52 flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <label htmlFor="kb-search" className="sr-only">Search documents</label>
-              <Input
-                id="kb-search"
-                type="search"
-                placeholder="Search documents…"
-                className="pl-9"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div>
+            <SearchInput id="kb-search" label="Search documents" placeholder="Search documents…" value={query} onChange={setQuery} />
+            <div className="min-w-0 max-w-full sm:max-w-72">
               <label htmlFor="kb-status" className="sr-only">Filter by status</label>
               <Select id="kb-status" value={status} onChange={(e) => url.set({ status: e.target.value })}>
                 <option value="">All statuses</option>
@@ -200,7 +157,7 @@ export function KnowledgeView() {
                 <option value="failed">Failed</option>
               </Select>
             </div>
-            <div>
+            <div className="min-w-0 max-w-full sm:max-w-72">
               <label htmlFor="kb-kind" className="sr-only">Filter by file type</label>
               <Select id="kb-kind" value={kind} onChange={(e) => url.set({ type: e.target.value })}>
                 <option value="">All file types</option>
@@ -211,13 +168,13 @@ export function KnowledgeView() {
             </div>
           </div>
 
-          <Card className="overflow-hidden">
+          <Card className="overflow-clip">
             {data.items.length === 0 && data.total > 0 ? (
               <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
             ) : data.items.length === 0 ? (
               <EmptyState
                 icon={BookOpen}
-                title={filtersActive ? "No documents match your filters" : "No documents indexed yet"}
+                title={filtersActive ? "No documents match your filters" : "No documents yet"}
                 description={
                   filtersActive
                     ? "Try a different search or clear the filters."
@@ -229,79 +186,61 @@ export function KnowledgeView() {
                       <Upload /> Upload documents
                     </Button>
                   ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={clearFilters}
-                    >
+                    <Button variant="secondary" size="sm" onClick={clearFilters}>
                       Clear filters
                     </Button>
                   )
                 }
               />
             ) : (
-              <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
-                <table className="w-full min-w-[820px] text-sm">
-                  <caption className="sr-only">Indexed documents</caption>
-                  <thead>
-                    <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
-                      <th scope="col" className="px-4 py-2.5 font-medium">Name</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Pages</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Chunks</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Indexed</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.items.map((d) => (
-                      <tr key={d.id} className="border-b border-border align-top last:border-0">
-                        <td className="px-4 py-3">
-                          <div className="flex items-start gap-3">
-                            <FileIcon kind={d.kind} className="mt-0.5" />
-                            <div className="min-w-0">
-                              <p className="font-medium break-words">{d.name}</p>
-                              {d.status === "failed" && d.error && <FailureReason message={d.error} />}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3"><StatusBadge status={d.status} /></td>
-                        <td className="px-4 py-3 text-right tabular-nums">{d.pages ?? "—"}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{d.chunks ?? "—"}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{formatDate(d.indexedAt)}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={busyId === d.id || isActive(d.status) || !d.canReindex}
-                              onClick={() => handleReindex(d)}
-                              aria-label={`Re-index ${d.name}`}
-                              title={
-                                d.canReindex
-                                  ? undefined
-                                  : "The original file is not stored after indexing. Upload the file again to re-index it."
-                              }
-                            >
-                              <RefreshCw /> Re-index
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-danger hover:bg-danger-bg"
-                              disabled={busyId === d.id}
-                              onClick={() => setToDelete(d)}
-                              aria-label={`Delete ${d.name}`}
-                            >
-                              <Trash2 /> Delete
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Indexed documents"
+                minWidth={760}
+                busy={list.switching}
+                head={
+                  <>
+                    <Th>Name</Th>
+                    <Th>Status</Th>
+                    <Th numeric>Pages</Th>
+                    <Th numeric>Chunks</Th>
+                    <Th>Indexed</Th>
+                    <Th numeric><span className="sr-only">Actions</span></Th>
+                  </>
+                }
+              >
+                {data.items.map((d) => (
+                  <tr key={d.id}>
+                    <Td>
+                      <div className="flex items-center gap-3">
+                        <FileIcon kind={d.kind} />
+                        <div className="min-w-0">
+                          <Truncate text={d.name} className="max-w-[18rem] font-medium xl:max-w-[26rem]" />
+                          {d.status === "failed" && d.error && <FailureReason message={d.error} />}
+                        </div>
+                      </div>
+                    </Td>
+                    <Td><StatusBadge status={d.status} /></Td>
+                    <Td numeric>{d.pages === null ? "—" : formatNumber(d.pages)}</Td>
+                    <Td numeric>{d.chunks === null ? "—" : formatNumber(d.chunks)}</Td>
+                    <Td className="whitespace-nowrap">{formatDateTime(d.indexedAt)}</Td>
+                    <Td numeric>
+                      <RowMenu
+                        label={`Actions for ${d.name}`}
+                        actions={[
+                          {
+                            label: "Re-index",
+                            icon: RefreshCw,
+                            onSelect: () => void handleReindex(d),
+                            disabled: busyId === d.id || isActive(d.status) || !d.canReindex,
+                            reason: !d.canReindex ? NOT_STORED : "This document is being processed.",
+                          },
+                          { label: "Delete", icon: Trash2, danger: true, disabled: busyId === d.id, onSelect: () => setToDelete(d) },
+                        ]}
+                      />
+                    </Td>
+                  </tr>
+                ))}
+              </DataTable>
             )}
             {data.total > 0 && (
               <Pagination
@@ -317,7 +256,7 @@ export function KnowledgeView() {
         </>
       )}
 
-      <ConfirmDeleteDialog
+      <ConfirmDialog
         open={toDelete !== null}
         title="Delete this document?"
         description={
@@ -325,9 +264,11 @@ export function KnowledgeView() {
             ? `“${toDelete.name}” and all its indexed chunks will be removed. The assistant will no longer answer from it.`
             : ""
         }
+        confirmLabel="Delete document"
+        danger
         busy={busyId !== null && busyId === toDelete?.id}
         onCancel={() => setToDelete(null)}
-        onConfirm={() => toDelete && handleDelete(toDelete)}
+        onConfirm={() => toDelete && void handleDelete(toDelete)}
       />
     </PageContainer>
   );

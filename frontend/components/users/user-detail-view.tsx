@@ -4,16 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, BookOpen, FolderUp, KeyRound, Lock, Pencil, ShieldOff, Unlock, UserCheck, UserX,
+  ArrowLeft, Ban, BookOpen, CalendarClock, CheckCircle2, Clock, FolderUp, KeyRound, Lock, Pencil, ShieldOff, Unlock,
+  UserCheck, UserX, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { PageContainer } from "@/components/layout/app-shell";
+import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
-import { Card, Skeleton } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
+import { EmptyState, ErrorNotice, LoadingRows } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { Badge, StatusBadge, StatusPill, type Tone } from "@/components/ui/status-badge";
+import { DataTable, Td, Th, Truncate } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { useLoad } from "@/hooks/use-load";
 import { useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
@@ -22,7 +24,8 @@ import {
   resetUserPassword, revokeGrant, unlockUser,
 } from "@/lib/auth-api";
 import type { DocStatus, PermissionGrant } from "@/lib/types";
-import { cn, formatDateTime } from "@/lib/utils";
+import { formatDateTime, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { ActivityTimeline } from "./activity-timeline";
 import { RoleBadge, UserStatusBadge } from "./badges";
 import { EditUserDialog } from "./edit-user-dialog";
@@ -31,18 +34,18 @@ import { TempPasswordDialog } from "./temp-password-dialog";
 
 type Action = "reset" | "disable" | "enable" | "unlock";
 
-const GRANT_STATE: Record<PermissionGrant["state"], { label: string; className: string }> = {
-  active: { label: "Active", className: "bg-success-bg text-success" },
-  upcoming: { label: "Starts later", className: "bg-info-bg text-info" },
-  expired: { label: "Ended", className: "bg-surface-muted text-muted-foreground" },
-  revoked: { label: "Revoked", className: "bg-danger-bg text-danger" },
+const GRANT_STATE: Record<PermissionGrant["state"], { label: string; tone: Tone; icon: LucideIcon }> = {
+  active: { label: "Active", tone: "success", icon: CheckCircle2 },
+  upcoming: { label: "Starts later", tone: "info", icon: CalendarClock },
+  expired: { label: "Ended", tone: "neutral", icon: Clock },
+  revoked: { label: "Revoked", tone: "danger", icon: Ban },
 };
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm">{children}</dd>
+      <dd dir="auto" className="mt-0.5 break-words text-left text-sm">{children}</dd>
     </div>
   );
 }
@@ -52,39 +55,36 @@ function DocumentsTab({ userId }: { userId: number }) {
   const { page, pageSize } = url;
   const docs = useLoad(() => getUserDocuments(userId, page, pageSize), `docs-${userId}-${page}-${pageSize}`);
   useKeepPageInRange(docs, page, pageSize, url.setPage);
-  if (docs.error) return <ErrorNotice title="Could not load the documents" message={docs.error} />;
+  if (docs.error)
+    return <ErrorNotice className="m-4" title="Could not load the documents" message={docs.error} onRetry={docs.reload} />;
   if (!docs.data || (docs.data.items.length === 0 && docs.data.total > 0))
-    return <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>;
+    return <LoadingRows bare label="Loading documents" rows={4} />;
   if (docs.data.total === 0)
-    return <EmptyState icon={FolderUp} title="No documents" description="This user has no uploads at the moment." />;
+    return <EmptyState icon={FolderUp} title="No documents yet" description="This user has no uploads at the moment." />;
   return (
     <>
-      <div className={cn("overflow-x-auto", docs.switching && "opacity-60")} aria-busy={docs.switching}>
-        <table className="w-full min-w-[600px] text-sm">
-          <caption className="sr-only">Documents of this user</caption>
-          <thead>
-            <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
-              <th scope="col" className="px-4 py-2.5 font-medium">File</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Uploaded</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Expires</th>
-            </tr>
-          </thead>
-          <tbody>
-            {docs.data.items.map((d) => {
-              const status = d.status.toLowerCase() as DocStatus;
-              return (
-                <tr key={d.doc_id} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3 font-medium break-words">{d.file_name}</td>
-                  <td className="px-4 py-3"><StatusBadge status={status} /></td>
-                  <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.uploaded_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.expires_at)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        caption="Documents of this user"
+        minWidth={600}
+        busy={docs.switching}
+        head={
+          <>
+            <Th className="w-full">File</Th>
+            <Th>Status</Th>
+            <Th>Uploaded</Th>
+            <Th>Expires</Th>
+          </>
+        }
+      >
+        {docs.data.items.map((d) => (
+          <tr key={d.doc_id}>
+            <Td><Truncate text={d.file_name} className="max-w-[24rem] font-medium" /></Td>
+            <Td><StatusBadge status={d.status.toLowerCase() as DocStatus} /></Td>
+            <Td className="whitespace-nowrap">{formatDateTime(d.uploaded_at)}</Td>
+            <Td className="whitespace-nowrap">{formatDateTime(d.expires_at)}</Td>
+          </tr>
+        ))}
+      </DataTable>
       <Pagination
         label="Pages of the documents"
         page={page}
@@ -136,6 +136,7 @@ export function UserDetailView() {
         <ErrorNotice
           title="Could not load this user"
           message={detail.error}
+          onRetry={detail.reload}
           action={<Button asChild variant="secondary" size="sm"><Link href="/users">Back to users</Link></Button>}
         />
       </PageContainer>
@@ -144,9 +145,7 @@ export function UserDetailView() {
   if (!detail.data)
     return (
       <PageContainer>
-        <Card className="space-y-3 p-5" aria-busy="true" aria-label="Loading user">
-          <Skeleton className="h-8 w-64" /><Skeleton className="h-24" />
-        </Card>
+        <LoadingRows label="Loading user" rows={4} />
       </PageContainer>
     );
 
@@ -214,24 +213,22 @@ export function UserDetailView() {
         <ArrowLeft className="size-4" aria-hidden="true" /> All users
       </Link>
 
+      <PageHeader
+        title={u.full_name}
+        description={[u.employee_no, u.department, u.designation].filter(Boolean).join(" · ")}
+        actions={
+          <Button onClick={() => setEditing(true)}>
+            <Pencil /> Edit user
+          </Button>
+        }
+      />
+
       {/* Profile */}
       <Card className="mb-6 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">{u.full_name}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <RoleBadge role={u.role} />
-              <UserStatusBadge status={u.status} />
-              {u.must_change_password && (
-                <span className="rounded-full bg-warning-bg px-2.5 py-0.5 text-xs font-medium text-warning">
-                  Must change password
-                </span>
-              )}
-            </div>
-          </div>
-          <Button variant="secondary" onClick={() => setEditing(true)}>
-            <Pencil /> Edit
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <RoleBadge role={u.role} />
+          <UserStatusBadge status={u.status} />
+          {u.must_change_password && <Badge tone="warning">Must change password</Badge>}
         </div>
 
         <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -239,8 +236,8 @@ export function UserDetailView() {
           <Detail label="Department">{u.department ?? "—"}</Detail>
           <Detail label="Designation">{u.designation}</Detail>
           <Detail label="Last login">{u.last_login_at ? formatDateTime(u.last_login_at) : "Never"}</Detail>
-          <Detail label="Questions asked">{detail.data.question_count}</Detail>
-          <Detail label="Current uploads">{detail.data.upload_count}</Detail>
+          <Detail label="Questions asked">{formatNumber(detail.data.question_count)}</Detail>
+          <Detail label="Current uploads">{formatNumber(detail.data.upload_count)}</Detail>
           <Detail label="Account expires">{u.account_expires_at ? formatDateTime(u.account_expires_at) : "Never"}</Detail>
           <Detail label="Created">{formatDateTime(u.created_at)}</Detail>
           {u.locked_until && <Detail label="Locked until">{formatDateTime(u.locked_until)}</Detail>}
@@ -287,7 +284,11 @@ export function UserDetailView() {
           )}
         </div>
         {u.role !== "ADMIN" &&
-          (visibleGrants.length === 0 ? (
+          (grants.error ? (
+            <ErrorNotice className="m-4" title="Could not load the access history" message={grants.error} onRetry={grants.reload} />
+          ) : !grants.data ? (
+            <LoadingRows bare label="Loading access history" rows={2} />
+          ) : visibleGrants.length === 0 ? (
             <p className="px-5 py-6 text-sm text-muted-foreground">No temporary access has been granted.</p>
           ) : (
             <ul className="divide-y divide-border">
@@ -297,10 +298,10 @@ export function UserDetailView() {
                   <li key={g.grant_id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                     <div className="min-w-0">
                       <p className="text-sm">
-                        <span className={cn("mr-2 rounded-full px-2 py-0.5 text-xs font-medium", st.className)}>{st.label}</span>
+                        <StatusPill tone={st.tone} icon={st.icon} className="mr-2">{st.label}</StatusPill>
                         {formatDateTime(g.valid_from)} → {formatDateTime(g.valid_until)}
                       </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
+                      <p dir="auto" className="mt-1 break-words text-left text-xs text-muted-foreground">
                         {g.reason ? `${g.reason} · ` : ""}granted by {g.granted_by_name ?? "an administrator"}
                       </p>
                     </div>
