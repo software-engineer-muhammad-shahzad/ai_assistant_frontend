@@ -5,12 +5,15 @@ import Link from "next/link";
 import { ChevronDown, KeyRound, LogOut } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { RoleBadge } from "@/components/users/badges";
+import { TEXT_SIZES, setTextSize, useTextSize } from "@/lib/text-size";
+import { cn } from "@/lib/utils";
 
 /** Top-right menu: who is logged in, change password, log out. */
 export function UserMenu() {
   const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const textSize = useTextSize();
 
   useEffect(() => {
     if (!open) return;
@@ -49,12 +52,35 @@ export function UserMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-border bg-surface p-1 shadow-lg"
+          className="absolute right-0 z-30 mt-1 w-80 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           <div className="border-b border-border px-3 py-2.5">
             <p className="font-medium">{user.full_name}</p>
             <p className="text-xs text-muted-foreground">Employee no. {user.employee_no}</p>
             <RoleBadge role={user.role} className="mt-2" />
+          </div>
+          <div role="group" aria-label="Text size" className="border-b border-border px-3 py-2.5">
+            <p className="text-xs text-muted-foreground" aria-hidden="true">Text size</p>
+            <div className="mt-1.5 grid grid-cols-3 gap-1">
+              {TEXT_SIZES.map(({ value, label, percent }) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={textSize === value}
+                  title={`${percent}%`}
+                  onClick={() => setTextSize(value)}
+                  className={cn(
+                    "rounded-md border px-1 py-1 text-sm",
+                    textSize === value
+                      ? "border-primary bg-primary font-semibold text-primary-foreground"
+                      : "border-control-border hover:bg-surface-muted",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
           <Link
             href="/change-password"

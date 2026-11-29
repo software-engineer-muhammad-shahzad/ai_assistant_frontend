@@ -32,7 +32,7 @@ export function MessageBubble({
         <div className="flex w-full items-center justify-end gap-1">
           {message.searchedIn && <InfoTip label="What was searched" text={`Searched in: ${message.searchedIn}`} />}
           <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-bubble px-4 py-2.5 text-bubble-foreground">
-            <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed">
+            <p dir="auto" className="whitespace-pre-wrap break-words text-base">
               {message.content}
             </p>
             {message.attachments && message.attachments.length > 0 && (

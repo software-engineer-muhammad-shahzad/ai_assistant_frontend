@@ -37,12 +37,12 @@ export function Pagination({
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-2.5 text-sm text-muted-foreground"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="flex items-center gap-2 tabular-nums" aria-live="polite">
+        <p className="flex items-center gap-2 text-xs tabular-nums" aria-live="polite">
           Showing {formatNumber(from)}–{formatNumber(to)} of {formatNumber(total)}
           {/* The place of the spinner is always kept, so nothing moves. */}
           <Loader2 className={cn("size-4", loading ? "animate-spin" : "invisible")} aria-hidden="true" />
         </p>
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2 text-xs">
           Per page
           <Select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="h-8 px-2">
             {PAGE_SIZES.map((size) => (

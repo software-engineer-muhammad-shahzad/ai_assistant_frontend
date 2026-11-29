@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`hidden shrink-0 border-r border-border bg-surface transition-[width] duration-200 md:flex md:flex-col ${collapsed ? "w-16" : "w-72"}`}
+          className={`sidebar-navy hidden shrink-0 border-r border-border transition-[width] duration-200 md:flex md:flex-col ${collapsed ? "w-16" : "w-72"}`}
         >
           <SidebarBody collapsed={collapsed} />
         </aside>
@@ -80,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <DialogPrimitive.Root open={navOpen} onOpenChange={setNavOpen}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/50 md:hidden" />
-            <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl md:hidden">
+            <DialogPrimitive.Content className="sidebar-navy fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border shadow-xl md:hidden">
               <DialogPrimitive.Title className="sr-only">
                 Navigation
               </DialogPrimitive.Title>

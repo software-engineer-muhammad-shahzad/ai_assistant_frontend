@@ -60,7 +60,7 @@ export function Sources({
             onClick={() => setShown((s) => !s)}
             aria-expanded={shown}
             aria-controls={listId}
-            className="mr-1 inline-flex items-center gap-2 rounded-full border border-control-border bg-surface px-3.5 py-1 text-sm font-medium hover:bg-surface-muted"
+            className="mr-1 inline-flex h-8 items-center gap-2 rounded-full border border-control-border bg-surface px-3.5 text-xs font-medium hover:bg-surface-muted"
           >
             <FileText className="size-4 text-primary" aria-hidden="true" />
             {documents.length} source{documents.length === 1 ? "" : "s"}

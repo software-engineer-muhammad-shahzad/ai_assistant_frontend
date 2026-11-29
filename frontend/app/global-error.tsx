@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { MessageSquare, RefreshCw } from "lucide-react";
 import { PageMessage } from "@/components/layout/page-message";
 import { Button } from "@/components/ui/button";
+import { applyTextSize } from "@/lib/text-size";
 import "./globals.css";
 
 /** The whole app crashed (also its frame): this page stands alone. */
@@ -15,6 +16,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
     } catch {
       /* storage unavailable: the light theme */
     }
+    applyTextSize();
   }, [error]);
   return (
     <html lang="en">

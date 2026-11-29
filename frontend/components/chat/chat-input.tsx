@@ -5,6 +5,7 @@ import { Loader2, Mic, Paperclip, SendHorizontal, Square, X } from "lucide-react
 import { useAuth } from "@/components/auth/auth-provider";
 import { useRecorder } from "@/hooks/use-recorder";
 import { transcribeAudio } from "@/lib/speech-api";
+import { useTextSize } from "@/lib/text-size";
 import { Button } from "@/components/ui/button";
 import { FileIcon } from "@/components/ui/file-icon";
 import {
@@ -113,13 +114,14 @@ export function ChatInput({
     if (prefill) taRef.current?.focus();
   }, [prefill]);
 
-  // Auto-grow the textarea up to a limit.
+  // Auto-grow the textarea up to a limit (measured again when the text size changes).
+  const textSize = useTextSize();
   useEffect(() => {
     const el = taRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, [text]);
+  }, [text, textSize]);
 
   const busyWithFile = progress !== null;
   const nothingSelected = selectionIsEmpty(selection);
@@ -329,7 +331,7 @@ export function ChatInput({
               }
             }}
             placeholder="Ask a safety question…"
-            className="max-h-44 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-none"
+            className="max-h-44 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-base outline-none placeholder:text-muted-foreground focus-visible:outline-none"
           />
           {disabled && onStop ? (
             <Button
