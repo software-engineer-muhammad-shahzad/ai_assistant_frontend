@@ -105,16 +105,16 @@ export const enableUser = (id: number) =>
 export const unlockUser = (id: number) =>
   request<{ user: AuthUser }>(`/users/${id}/unlock`, { method: "POST" });
 
-export const getUserActivity = (id: number, page: number, page_size = 20) =>
+export const getUserActivity = (id: number, page: number, page_size: number) =>
   request<Page<AuditEvent>>(`/users/${id}/activity${query({ page, page_size })}`);
 
-export const getUserDocuments = (id: number, page = 1, page_size = 50) =>
+export const getUserDocuments = (id: number, page: number, page_size: number) =>
   request<Page<MyDocument>>(`/users/${id}/documents${query({ page, page_size })}`);
 
 /* -------------------------------------------------- temporary permission */
 
-export const listGrants = (userId: number) =>
-  request<{ items: PermissionGrant[] }>(`/users/${userId}/permissions`);
+export const listGrants = (userId: number, page: number, page_size: number) =>
+  request<Page<PermissionGrant>>(`/users/${userId}/permissions${query({ page, page_size })}`);
 
 export const grantKnowledgeAccess = (
   userId: number,

@@ -19,6 +19,8 @@ import type {
   Source,
   StorageReport,
   UploadResult,
+  DocumentSummary,
+  Page,
 } from "./types";
 
 export const API_URL = (
@@ -164,11 +166,32 @@ function toKnowledgeDoc(d: ApiDocument): KnowledgeDoc {
   };
 }
 
-/** GET /documents (knowledge base documents, newest first) */
-export async function listKnowledgeDocs(): Promise<KnowledgeDoc[]> {
-  const rows = await request<ApiDocument[]>("/documents?source_type=KNOWLEDGE");
-  return rows.map(toKnowledgeDoc);
+export interface KnowledgeFilters {
+  q?: string;
+  status?: DocStatus | "";
+  kind?: FileKind | "";
+  page: number;
+  pageSize: number;
 }
+
+/** GET /documents: one page of the knowledge base documents, newest first. */
+export async function listKnowledgeDocs(f: KnowledgeFilters): Promise<Page<KnowledgeDoc>> {
+  const query = new URLSearchParams({ source_type: "KNOWLEDGE", page: String(f.page), page_size: String(f.pageSize) });
+  if (f.q) query.set("q", f.q);
+  if (f.status) query.set("status", f.status);
+  if (f.kind) query.set("kind", f.kind);
+  const body = await request<Page<ApiDocument>>(`/documents?${query}`);
+  return { ...body, items: body.items.map(toKnowledgeDoc) };
+}
+
+const watchQuery = (names: string[]) => {
+  const query = new URLSearchParams(names.map((n) => ["watch", n])).toString();
+  return query ? `?${query}` : "";
+};
+
+/** GET /documents/summary: totals of the whole knowledge base, and the state of the files in `watch`. */
+export const getKnowledgeSummary = (watch: string[]) =>
+  request<DocumentSummary>(`/documents/summary${watchQuery(watch)}`);
 
 /** POST /documents/upload: files are saved now and indexed in the background. */
 export function uploadDocuments(files: File[]): Promise<UploadResult> {
@@ -391,7 +414,7 @@ export async function listChats(
   return { chats: body.items.map(toChat), total: body.total };
 }
 
-export const CHATS_PAGE_SIZE = 30;
+export const CHATS_PAGE_SIZE = 20;
 
 /** GET /chats/{id}: the chat with all its messages, sources and follow-up chips as they were. */
 export async function getChat(id: string): Promise<Chat> {
@@ -495,7 +518,13 @@ export const UPLOAD_RETENTION_DAYS = 5;
 /* ------------------------------------------- my documents (real backend) */
 
 
-export const listMyDocuments = () => request<MyDocument[]>("/my/documents");
+/** GET /my/documents: one page of your own files, newest first. */
+export const listMyDocuments = (page: number, pageSize: number) =>
+  request<Page<MyDocument>>(`/my/documents?page=${page}&page_size=${pageSize}`);
+
+/** GET /my/documents/summary */
+export const getMyDocumentsSummary = (watch: string[]) =>
+  request<DocumentSummary>(`/my/documents/summary${watchQuery(watch)}`);
 
 export function uploadMyDocuments(files: File[], origin: "UPLOADS" | "CHAT" = "UPLOADS"): Promise<UploadResult> {
   const body = new FormData();

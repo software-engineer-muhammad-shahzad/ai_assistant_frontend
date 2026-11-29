@@ -1,60 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { History, Loader2 } from "lucide-react";
+import { History } from "lucide-react";
 import { EventIcon } from "@/components/activity/event-icon";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
+import { Pagination } from "@/components/ui/pagination";
+import { useLoad } from "@/hooks/use-load";
+import { useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
 import { actionMeta, describeEvent } from "@/lib/audit-format";
 import { getUserActivity } from "@/lib/auth-api";
-import type { AuditEvent } from "@/lib/types";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 
-const PAGE_SIZE = 20;
-
-/** Newest first. "Load more" adds the next page below. */
+/** What the user did and what was done to them, newest first, one page at a time. */
 export function ActivityTimeline({ userId }: { userId: number }) {
-  const [items, setItems] = useState<AuditEvent[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [loaded, setLoaded] = useState(0); // the page that has arrived
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const loading = loaded < page && !error;
+  const url = useUrlList();
+  const { page, pageSize } = url;
+  const list = useLoad(() => getUserActivity(userId, page, pageSize), `activity-${userId}-${page}-${pageSize}`);
+  useKeepPageInRange(list, page, pageSize, url.setPage);
+  const data = list.data;
 
-  useEffect(() => {
-    let cancelled = false;
-    getUserActivity(userId, page, PAGE_SIZE)
-      .then((res) => {
-        if (cancelled) return;
-        setItems((prev) => (page === 1 ? res.items : [...prev, ...res.items]));
-        setTotal(res.total);
-        setLoaded(page);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the activity.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, page, attempt]);
-
-  if (error)
+  if (list.error)
     return (
       <ErrorNotice
         title="Could not load the activity"
-        message={error}
-        action={<Button variant="secondary" size="sm" onClick={() => { setError(null); setAttempt((n) => n + 1); }}>Try again</Button>}
+        message={list.error}
+        action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>}
       />
     );
-  if (loaded === 0) return <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>;
-  if (items.length === 0)
+  if (!data || (data.items.length === 0 && data.total > 0))
+    return <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>;
+  if (data.total === 0)
     return <EmptyState icon={History} title="No activity yet" description="Actions of this user will appear here." />;
 
   return (
     <div>
-      <ol className="divide-y divide-border">
-        {items.map((e) => (
+      <ol className={cn("divide-y divide-border", list.switching && "opacity-60")} aria-busy={list.switching}>
+        {data.items.map((e) => (
           <li key={e.audit_id} className="flex gap-3 px-4 py-3">
             <EventIcon action={e.action} success={e.success} />
             <div className="min-w-0 flex-1">
@@ -78,14 +59,15 @@ export function ActivityTimeline({ userId }: { userId: number }) {
           </li>
         ))}
       </ol>
-      <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
-        <span>Showing {items.length} of {total}</span>
-        {items.length < total && (
-          <Button variant="secondary" size="sm" disabled={loading} onClick={() => setPage((p) => p + 1)}>
-            {loading && <Loader2 className="animate-spin" />} Load more
-          </Button>
-        )}
-      </div>
+      <Pagination
+        label="Pages of the activity"
+        page={page}
+        pageSize={pageSize}
+        total={data.total}
+        loading={list.switching}
+        onPage={url.setPage}
+        onPageSize={url.setPageSize}
+      />
     </div>
   );
 }

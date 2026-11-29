@@ -11,23 +11,33 @@ import { Input, Select } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
 import { useLoad } from "@/hooks/use-load";
+import { oneOf, useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
 import { ACTIONS, actionMeta, describeEvent } from "@/lib/audit-format";
 import { exportAuditCsv, listAudit, listDepartments, type AuditFilters } from "@/lib/auth-api";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import { EventIcon } from "./event-icon";
 
-const PAGE_SIZE = 50;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function ActivityView() {
   const toast = useToast();
-  const [user, setUser] = useState("");
-  const [department, setDepartment] = useState("");
-  const [action, setAction] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  // Filters are applied with the button (not on every key press).
-  const [applied, setApplied] = useState({ user: "", department: "", action: "", dateFrom: "", dateTo: "" });
-  const [page, setPage] = useState(1);
+  const url = useUrlList();
+  const { page, pageSize } = url;
+  // The filters that are in force are in the address; the boxes hold what is typed until "Apply" is pressed.
+  const applied = {
+    user: url.get("user"),
+    department: /^\d+$/.test(url.get("department")) ? url.get("department") : "",
+    action: oneOf(url.get("action"), ACTIONS),
+    dateFrom: DATE.test(url.get("from")) ? url.get("from") : "",
+    dateTo: DATE.test(url.get("to")) ? url.get("to") : "",
+  };
+  const appliedKey = JSON.stringify(applied);
+  const [form, setForm] = useState<Record<keyof typeof applied, string>>(applied);
+  const [shownFor, setShownFor] = useState(appliedKey);
+  if (appliedKey !== shownFor) {
+    setShownFor(appliedKey); // Back, reload or "Clear": the boxes follow the address
+    setForm(applied);
+  }
   const [exporting, setExporting] = useState(false);
 
   const departments = useLoad(listDepartments, "departments");
@@ -41,20 +51,28 @@ export function ActivityView() {
     date_to: applied.dateTo || undefined,
   };
   const list = useLoad(
-    () => listAudit({ ...filters, page, page_size: PAGE_SIZE }),
-    JSON.stringify([filters, page]),
+    () => listAudit({ ...filters, page, page_size: pageSize }),
+    JSON.stringify([filters, page, pageSize]),
   );
+  useKeepPageInRange(list, page, pageSize, url.setPage);
 
   function apply(e: React.FormEvent) {
     e.preventDefault();
-    setApplied({ user, department, action, dateFrom, dateTo });
-    setPage(1);
+    url.set({
+      user: form.user.trim(),
+      department: form.department,
+      action: form.action,
+      from: form.dateFrom,
+      to: form.dateTo,
+    });
   }
   function clear() {
-    setUser(""); setDepartment(""); setAction(""); setDateFrom(""); setDateTo("");
-    setApplied({ user: "", department: "", action: "", dateFrom: "", dateTo: "" });
-    setPage(1);
+    const nothing = { user: "", department: "", action: "", dateFrom: "", dateTo: "" };
+    setForm(nothing);
+    url.set({ user: "", department: "", action: "", from: "", to: "" });
   }
+  const type = (name: keyof typeof applied) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [name]: e.target.value }));
 
   async function exportCsv() {
     setExporting(true);
@@ -85,11 +103,11 @@ export function ActivityView() {
       <form onSubmit={apply} className="mb-4 flex flex-wrap items-end gap-3">
         <div className="min-w-44 flex-1">
           <label htmlFor="a-user" className="mb-1 block text-xs font-medium text-muted-foreground">User (employee no.)</label>
-          <Input id="a-user" value={user} onChange={(e) => setUser(e.target.value)} placeholder="e.g. e1001" />
+          <Input id="a-user" value={form.user} onChange={type("user")} placeholder="e.g. e1001" />
         </div>
         <div>
           <label htmlFor="a-dept" className="mb-1 block text-xs font-medium text-muted-foreground">Department</label>
-          <Select id="a-dept" value={department} onChange={(e) => setDepartment(e.target.value)}>
+          <Select id="a-dept" value={form.department} onChange={type("department")}>
             <option value="">All departments</option>
             {(departments.data ?? []).map((d) => (
               <option key={d.department_id} value={d.department_id}>{d.name}</option>
@@ -98,7 +116,7 @@ export function ActivityView() {
         </div>
         <div>
           <label htmlFor="a-action" className="mb-1 block text-xs font-medium text-muted-foreground">Action</label>
-          <Select id="a-action" value={action} onChange={(e) => setAction(e.target.value)}>
+          <Select id="a-action" value={form.action} onChange={type("action")}>
             <option value="">All actions</option>
             {ACTIONS.map((a) => (
               <option key={a} value={a}>{actionMeta(a).label}</option>
@@ -107,11 +125,11 @@ export function ActivityView() {
         </div>
         <div>
           <label htmlFor="a-from" className="mb-1 block text-xs font-medium text-muted-foreground">From</label>
-          <Input id="a-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          <Input id="a-from" type="date" value={form.dateFrom} onChange={type("dateFrom")} />
         </div>
         <div>
           <label htmlFor="a-to" className="mb-1 block text-xs font-medium text-muted-foreground">To</label>
-          <Input id="a-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <Input id="a-to" type="date" value={form.dateTo} onChange={type("dateTo")} />
         </div>
         <Button type="submit">Apply</Button>
         {filtersActive && <Button variant="ghost" onClick={clear}>Clear</Button>}
@@ -133,14 +151,16 @@ export function ActivityView() {
 
       {list.data && (
         <Card className="overflow-hidden">
-          {list.data.items.length === 0 ? (
+          {list.data.items.length === 0 && list.data.total > 0 ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
+          ) : list.data.items.length === 0 ? (
             <EmptyState
               icon={History}
               title={filtersActive ? "No events match your filters" : "No activity recorded yet"}
               description={filtersActive ? "Try other filters." : undefined}
             />
           ) : (
-            <div className="overflow-x-auto" aria-busy={list.loading}>
+            <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
               <table className="w-full min-w-[1000px] text-sm">
                 <caption className="sr-only">Audit events</caption>
                 <thead>
@@ -193,7 +213,14 @@ export function ActivityView() {
             </div>
           )}
           {list.data.total > 0 && (
-            <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={list.data.total}
+              loading={list.switching}
+              onPage={url.setPage}
+              onPageSize={url.setPageSize}
+            />
           )}
         </Card>
       )}

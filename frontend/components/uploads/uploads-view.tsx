@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { FolderUp, Info, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
@@ -12,13 +12,17 @@ import { FailureReason } from "@/components/ui/failure-reason";
 import { FileIcon } from "@/components/ui/file-icon";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
-import { useAsync } from "@/hooks/use-async";
+import { Pagination } from "@/components/ui/pagination";
+import { useDocumentSummary } from "@/hooks/use-document-summary";
+import { useLoad } from "@/hooks/use-load";
+import { useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
 import {
   KNOWLEDGE_ACCEPT,
   MAX_UPLOAD_MB,
   UPLOAD_RETENTION_DAYS,
   deleteMyDocument,
   fileKindFromName,
+  getMyDocumentsSummary,
   listMyDocuments,
   replaceMyDocument,
   uploadMyDocuments,
@@ -26,7 +30,6 @@ import {
 import type { DocStatus, MyDocument } from "@/lib/types";
 import { cn, daysUntil, formatDateTime, isStorageFullMessage } from "@/lib/utils";
 
-const POLL_MS = 3000;
 const DOC_STATUSES: DocStatus[] = ["ready", "processing", "failed", "pending", "archived"];
 const statusOf = (d: MyDocument): DocStatus => {
   const s = d.status.toLowerCase() as DocStatus;
@@ -45,7 +48,11 @@ function ExpiryLabel({ iso }: { iso: string | null }) {
 }
 
 export function UploadsView() {
-  const { data, loading, error, reload, refresh, setData } = useAsync(listMyDocuments);
+  const url = useUrlList();
+  const { page, pageSize } = url;
+  const list = useLoad(() => listMyDocuments(page, pageSize), JSON.stringify([page, pageSize]));
+  useKeepPageInRange(list, page, pageSize, url.setPage);
+  const data = list.data;
   const toast = useToast();
   const pickRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
@@ -54,34 +61,14 @@ export function UploadsView() {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  // Refresh every 3 seconds while a file waits or is being indexed.
-  const hasActive = data?.some(isActive) ?? false;
-  useEffect(() => {
-    if (!hasActive) return;
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [hasActive, refresh]);
-
-  // Say so when a file finishes (or fails).
-  const last = useRef<Map<number, DocStatus> | null>(null);
-  useEffect(() => {
-    if (!data) return;
-    const before = last.current;
-    if (before) {
-      for (const d of data) {
-        const was = before.get(d.doc_id);
-        if (was && ["pending", "processing"].includes(was) && statusOf(d) === "ready")
-          toast.success(`“${d.file_name}” is ready. You can ask questions about it.`);
-        else if (was && ["pending", "processing"].includes(was) && statusOf(d) === "failed")
-          toast.error(
-            isStorageFullMessage(d.error_message)
-              ? `“${d.file_name}” was not indexed. ${d.error_message}`
-              : `Indexing failed for “${d.file_name}”.`,
-          );
-      }
-    }
-    last.current = new Map(data.map((d) => [d.doc_id, statusOf(d)]));
-  }, [data, toast]);
+  // While a file waits or is being indexed the list refreshes, and says when the file finishes.
+  const { watch, forget } = useDocumentSummary(getMyDocumentsSummary, list.reload, (name, ok, error) => {
+    if (ok) toast.success(`“${name}” is ready. You can ask questions about it.`);
+    else
+      toast.error(
+        isStorageFullMessage(error) ? `“${name}” was not indexed. ${error}` : `Indexing failed for “${name}”.`,
+      );
+  });
 
   const tooBig = (f: File) => f.size > MAX_UPLOAD_MB * 1024 * 1024;
 
@@ -94,8 +81,12 @@ export function UploadsView() {
     try {
       const result = await uploadMyDocuments(ok);
       for (const r of result.rejected) toast.error(r.reason);
-      if (result.accepted.length > 0) toast.info("Uploaded. Indexing will start shortly.");
-      await refresh();
+      if (result.accepted.length > 0) {
+        toast.info("Uploaded. Indexing will start shortly.");
+        url.setPage(1); // the newest files are on the first page
+      }
+      await watch(result.accepted.map((a) => a.file_name));
+      list.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Upload failed.");
     } finally {
@@ -107,9 +98,12 @@ export function UploadsView() {
     if (tooBig(file)) return toast.error(`“${file.name}” is larger than ${MAX_UPLOAD_MB} MB.`);
     setBusy(true);
     try {
-      await replaceMyDocument(doc.doc_id, file);
+      const result = await replaceMyDocument(doc.doc_id, file);
       toast.info(`“${doc.file_name}” is being replaced by “${file.name}”.`);
-      await refresh();
+      if (result.file_name !== doc.file_name) await forget(doc.file_name);
+      await watch([result.file_name]);
+      url.setPage(1);
+      list.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Replace failed.");
     } finally {
@@ -121,8 +115,9 @@ export function UploadsView() {
     setBusy(true);
     try {
       await deleteMyDocument(doc.doc_id);
-      setData((prev) => prev.filter((x) => x.doc_id !== doc.doc_id));
       setToDelete(null);
+      list.reload(); // after the last item of a page the list moves to the previous page
+      void forget(doc.file_name);
       toast.success(`“${doc.file_name}” was deleted.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Delete failed.");
@@ -178,23 +173,25 @@ export function UploadsView() {
         </p>
       </div>
 
-      {loading && (
+      {!data && !list.error && (
         <Card className="space-y-3 p-4" aria-busy="true" aria-label="Loading uploads">
           {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12" />)}
         </Card>
       )}
 
-      {error && (
+      {list.error && (
         <ErrorNotice
           title="Could not load your uploads"
-          message={error}
-          action={<Button variant="secondary" size="sm" onClick={reload}>Try again</Button>}
+          message={list.error}
+          action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>}
         />
       )}
 
       {data && (
         <Card className="overflow-hidden">
-          {data.length === 0 ? (
+          {data.items.length === 0 && data.total > 0 ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
+          ) : data.items.length === 0 ? (
             <EmptyState
               icon={FolderUp}
               title="No uploads yet"
@@ -202,7 +199,7 @@ export function UploadsView() {
               action={<Button onClick={() => pickRef.current?.click()}><Upload /> Upload files</Button>}
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
               <table className="w-full min-w-[760px] text-sm">
                 <caption className="sr-only">Your uploaded files</caption>
                 <thead>
@@ -217,7 +214,7 @@ export function UploadsView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.map((d) => (
+                  {data.items.map((d) => (
                     <tr key={d.doc_id} className="border-b border-border align-top last:border-0">
                       <td className="px-4 py-3">
                         <div className="flex items-start gap-3">
@@ -275,6 +272,16 @@ export function UploadsView() {
                 </tbody>
               </table>
             </div>
+          )}
+          {data.total > 0 && (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={data.total}
+              loading={list.switching}
+              onPage={url.setPage}
+              onPageSize={url.setPageSize}
+            />
           )}
         </Card>
       )}

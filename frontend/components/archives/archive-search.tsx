@@ -10,6 +10,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Markdown } from "@/components/chat/markdown";
 import { useLoad } from "@/hooks/use-load";
+import { oneOf, useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
 import {
   searchArchives,
   viewArchivedChat,
@@ -19,10 +20,8 @@ import {
   type ArchiveType,
 } from "@/lib/archives-api";
 import { ACTIONS, actionMeta, describeEvent } from "@/lib/audit-format";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import { EventIcon } from "@/components/activity/event-icon";
-
-const PAGE_SIZE = 25;
 
 interface Applied {
   type: ArchiveType;
@@ -36,31 +35,49 @@ const NOTHING: Applied = { type: "audit", user: "", action: "", dateFrom: "", da
 
 /** Searches the archive FILES directly (nothing is copied back into the database). */
 export function ArchiveSearchPanel() {
-  const [form, setForm] = useState<Applied>(NOTHING);
-  const [applied, setApplied] = useState<Applied | null>(null); // nothing is searched until the button is pressed
-  const [page, setPage] = useState(1);
+  const url = useUrlList("s_"); // the archive search in the address: ?s_type=audit&s_user=...&s_page=2
+  const { page, pageSize } = url;
+  const type = oneOf<ArchiveType>(url.get("type"), ["audit", "chats"]);
+  // Nothing is searched until the button is pressed (then the type is in the address).
+  const applied: Applied | null = type
+    ? { type, user: url.get("user"), action: url.get("action"), dateFrom: url.get("from"), dateTo: url.get("to") }
+    : null;
+  const appliedKey = JSON.stringify(applied);
+  const [form, setForm] = useState<Applied>(applied ?? NOTHING);
+  const [shownFor, setShownFor] = useState(appliedKey);
+  if (appliedKey !== shownFor) {
+    setShownFor(appliedKey); // Back or reload: the boxes follow the address
+    setForm(applied ?? NOTHING);
+  }
   const [viewing, setViewing] = useState<{ month: string; id: number } | null>(null);
 
   const result = useLoad(
-    () =>
-      applied
-        ? searchArchives<ArchivedAuditHit | ArchivedChatHit>({
-            type: applied.type,
-            user: applied.user.trim() || undefined,
-            action: applied.type === "audit" ? applied.action || undefined : undefined,
-            date_from: applied.dateFrom || undefined,
-            date_to: applied.dateTo || undefined,
-            page,
-            page_size: PAGE_SIZE,
-          })
-        : Promise.resolve(null),
-    JSON.stringify([applied, page]),
+    async () => {
+      if (!applied) return null;
+      const found = await searchArchives<ArchivedAuditHit | ArchivedChatHit>({
+        type: applied.type,
+        user: applied.user.trim() || undefined,
+        action: applied.type === "audit" ? applied.action || undefined : undefined,
+        date_from: applied.dateFrom || undefined,
+        date_to: applied.dateTo || undefined,
+        page,
+        page_size: pageSize,
+      });
+      return { ...found, type: applied.type }; // the table is drawn for the type that was found
+    },
+    JSON.stringify([applied, page, pageSize]),
   );
+  useKeepPageInRange(result, page, pageSize, url.setPage);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    setApplied({ ...form });
-    setPage(1);
+    url.set({
+      type: form.type,
+      user: form.user.trim(),
+      action: form.type === "audit" ? form.action : "",
+      from: form.dateFrom,
+      to: form.dateTo,
+    });
   }
 
   const data = result.data;
@@ -125,12 +142,14 @@ export function ArchiveSearchPanel() {
 
       {applied && data && (
         <Card className="overflow-hidden">
-          {data.items.length === 0 ? (
+          {data.items.length === 0 && data.total > 0 ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
+          ) : data.items.length === 0 ? (
             <EmptyState icon={Search} title="Nothing found in the archives" description="Try other filters, or check that the month was archived." />
           ) : (
             <>
-              <div className="overflow-x-auto" aria-busy={result.loading}>
-                {applied.type === "audit" ? (
+              <div className={cn("overflow-x-auto", result.switching && "opacity-60")} aria-busy={result.switching}>
+                {data.type === "audit" ? (
                   <table className="w-full min-w-[800px] text-sm">
                     <caption className="sr-only">Archived activity</caption>
                     <thead>
@@ -198,7 +217,15 @@ export function ArchiveSearchPanel() {
                   Only the first matches are shown. Narrow the search with a user or dates.
                 </p>
               )}
-              <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} />
+              <Pagination
+                label="Pages of the search results"
+                page={page}
+                pageSize={pageSize}
+                total={data.total}
+                loading={result.switching}
+                onPage={url.setPage}
+                onPageSize={url.setPageSize}
+              />
             </>
           )}
         </Card>

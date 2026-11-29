@@ -190,6 +190,18 @@ export interface UserRow extends AuthUser {
   knowledge_permission_until: string | null;
 }
 
+/** The numbers above a document list: they count all documents, not only the page on screen. */
+export interface DocumentSummary {
+  total: number;
+  chunks: number;
+  failed: number;
+  /** Waiting or being read. */
+  active: number;
+  active_names: string[];
+  /** How the files that were asked about are doing. */
+  watched: { file_name: string; status: string; error_message: string | null }[];
+}
+
 export interface Page<T> {
   items: T[];
   total: number;

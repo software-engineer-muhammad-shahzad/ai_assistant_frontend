@@ -40,5 +40,8 @@ export function useLoad<T>(loader: () => Promise<T>, key: string) {
   }, [wanted]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  return { data: state.data, error: state.error, loading: state.done !== wanted, reload };
+  // `switching`: what is on screen answers other filters or another page than the ones asked for now.
+  // (A reload of the same key is quiet: `switching` stays false.)
+  const switching = state.done !== null && !state.done.startsWith(`${key}#`);
+  return { data: state.data, error: state.error, loading: state.done !== wanted, switching, reload };
 }

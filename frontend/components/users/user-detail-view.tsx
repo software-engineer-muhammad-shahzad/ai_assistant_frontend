@@ -12,9 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Card, Skeleton } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
+import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useLoad } from "@/hooks/use-load";
+import { useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
 import {
   disableUser, enableUser, getUser, getUserDocuments, listDepartments, listGrants,
   resetUserPassword, revokeGrant, unlockUser,
@@ -46,38 +48,53 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 }
 
 function DocumentsTab({ userId }: { userId: number }) {
-  const docs = useLoad(() => getUserDocuments(userId), `docs-${userId}`);
+  const url = useUrlList();
+  const { page, pageSize } = url;
+  const docs = useLoad(() => getUserDocuments(userId, page, pageSize), `docs-${userId}-${page}-${pageSize}`);
+  useKeepPageInRange(docs, page, pageSize, url.setPage);
   if (docs.error) return <ErrorNotice title="Could not load the documents" message={docs.error} />;
-  if (!docs.data) return <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>;
-  if (docs.data.items.length === 0)
+  if (!docs.data || (docs.data.items.length === 0 && docs.data.total > 0))
+    return <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>;
+  if (docs.data.total === 0)
     return <EmptyState icon={FolderUp} title="No documents" description="This user has no uploads at the moment." />;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[600px] text-sm">
-        <caption className="sr-only">Documents of this user</caption>
-        <thead>
-          <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
-            <th scope="col" className="px-4 py-2.5 font-medium">File</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Uploaded</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Expires</th>
-          </tr>
-        </thead>
-        <tbody>
-          {docs.data.items.map((d) => {
-            const status = d.status.toLowerCase() as DocStatus;
-            return (
-              <tr key={d.doc_id} className="border-b border-border last:border-0">
-                <td className="px-4 py-3 font-medium break-words">{d.file_name}</td>
-                <td className="px-4 py-3"><StatusBadge status={status} /></td>
-                <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.uploaded_at)}</td>
-                <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.expires_at)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className={cn("overflow-x-auto", docs.switching && "opacity-60")} aria-busy={docs.switching}>
+        <table className="w-full min-w-[600px] text-sm">
+          <caption className="sr-only">Documents of this user</caption>
+          <thead>
+            <tr className="border-b border-border bg-surface-muted text-left text-muted-foreground">
+              <th scope="col" className="px-4 py-2.5 font-medium">File</th>
+              <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+              <th scope="col" className="px-4 py-2.5 font-medium">Uploaded</th>
+              <th scope="col" className="px-4 py-2.5 font-medium">Expires</th>
+            </tr>
+          </thead>
+          <tbody>
+            {docs.data.items.map((d) => {
+              const status = d.status.toLowerCase() as DocStatus;
+              return (
+                <tr key={d.doc_id} className="border-b border-border last:border-0">
+                  <td className="px-4 py-3 font-medium break-words">{d.file_name}</td>
+                  <td className="px-4 py-3"><StatusBadge status={status} /></td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.uploaded_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatDateTime(d.expires_at)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Pagination
+        label="Pages of the documents"
+        page={page}
+        pageSize={pageSize}
+        total={docs.data.total}
+        loading={docs.switching}
+        onPage={url.setPage}
+        onPageSize={url.setPageSize}
+      />
+    </>
   );
 }
 
@@ -89,9 +106,19 @@ export function UserDetailView() {
 
   const detail = useLoad(() => getUser(userId), `user-${userId}`);
   const departments = useLoad(listDepartments, "departments");
-  const grants = useLoad(() => listGrants(userId), `grants-${userId}`);
+  const access = useUrlList("access_");
+  const grants = useLoad(
+    () => listGrants(userId, access.page, access.pageSize),
+    `grants-${userId}-${access.page}-${access.pageSize}`,
+  );
+  useKeepPageInRange(grants, access.page, access.pageSize, access.setPage);
 
-  const [tab, setTab] = useState<"activity" | "documents">("activity");
+  // The open tab is in the address; each tab starts on its first page.
+  const url = useUrlList();
+  const tab: "activity" | "documents" = url.get("tab") === "documents" ? "documents" : "activity";
+  const setTab = (t: "activity" | "documents") => {
+    if (t !== tab) url.set({ tab: t === "documents" ? t : "", size: "" });
+  };
   const [editing, setEditing] = useState(false);
   const [granting, setGranting] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
@@ -287,6 +314,17 @@ export function UserDetailView() {
               })}
             </ul>
           ))}
+        {u.role !== "ADMIN" && grants.data && grants.data.total > 0 && (
+          <Pagination
+            label="Pages of the access history"
+            page={access.page}
+            pageSize={access.pageSize}
+            total={grants.data.total}
+            loading={grants.switching}
+            onPage={access.setPage}
+            onPageSize={access.setPageSize}
+          />
+        )}
       </Card>
 
       {/* Activity / Documents */}
@@ -328,7 +366,7 @@ export function UserDetailView() {
           userId={userId}
           userName={u.full_name}
           onClose={() => setGranting(false)}
-          onGranted={() => { setGranting(false); toast.success("Knowledge base access granted."); refreshAll(); }}
+          onGranted={() => { setGranting(false); toast.success("Knowledge base access granted."); access.setPage(1); refreshAll(); }}
         />
       )}
       <ConfirmDialog

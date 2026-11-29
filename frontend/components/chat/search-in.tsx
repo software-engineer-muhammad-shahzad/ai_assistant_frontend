@@ -14,6 +14,12 @@ import { cn } from "@/lib/utils";
 const LIST_SIZE = 50;
 const SEARCH_FROM = 8; // a search box appears when there are more uploads than this
 
+/** The first `pages` pages of the user's uploads that can be chosen. */
+async function firstChoices(query: string, pages: number): Promise<{ items: Choice[]; total: number }> {
+  const results = await Promise.all(Array.from({ length: pages }, (_, i) => listMyChoices(query, i + 1, LIST_SIZE)));
+  return { items: results.flatMap((r) => r.items), total: results[0].total };
+}
+
 /** Every id of the user's own uploads (for "all except this one"), a page of 100 at a time. */
 async function allUploadIds(): Promise<number[]> {
   const ids: number[] = [];
@@ -36,7 +42,9 @@ function MyDocuments({ selection, onChange, refreshKey }: PanelProps) {
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   const [timer, setTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
-  const list = useLoad(() => listMyChoices(query, 1, LIST_SIZE), `${query}|${refreshKey}`);
+  const [more, setMore] = useState({ query: "", pages: 1 }); // "Load more" pressed for this search
+  const pages = more.query === query ? more.pages : 1;
+  const list = useLoad(() => firstChoices(query, pages), `${query}|${pages}|${refreshKey}`);
   const mine = selection.my_uploads;
 
   function type(value: string) {
@@ -122,8 +130,18 @@ function MyDocuments({ selection, onChange, refreshKey }: PanelProps) {
           })}
         </ul>
       )}
-      {total > LIST_SIZE && (
-        <p className="px-2 py-1 text-xs text-muted-foreground">Showing {LIST_SIZE} of {total}. Search to narrow the list.</p>
+      {total > items.length && (
+        <p className="flex flex-wrap items-center gap-x-3 px-2 py-1 text-xs text-muted-foreground">
+          Showing {items.length} of {total}.
+          <button
+            type="button"
+            disabled={list.loading}
+            onClick={() => setMore({ query, pages: pages + 1 })}
+            className="font-medium text-primary underline underline-offset-2 disabled:opacity-60"
+          >
+            {list.loading ? "Loading…" : "Load more"}
+          </button>
+        </p>
       )}
     </fieldset>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, BookOpen, Files, Layers, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
@@ -11,20 +11,24 @@ import { FailureReason } from "@/components/ui/failure-reason";
 import { Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
-import { useAsync } from "@/hooks/use-async";
+import { Pagination } from "@/components/ui/pagination";
+import { useDocumentSummary } from "@/hooks/use-document-summary";
+import { useLoad } from "@/hooks/use-load";
+import { oneOf, useKeepPageInRange, useSearchBox, useUrlList } from "@/hooks/use-url-list";
 import {
   deleteKnowledgeDoc,
+  getKnowledgeSummary,
   listKnowledgeDocs,
   reindexDoc,
   uploadDocuments,
 } from "@/lib/api";
 import type { DocStatus, FileKind, KnowledgeDoc } from "@/lib/types";
-import { formatDate, isStorageFullMessage } from "@/lib/utils";
+import { cn, formatDate, isStorageFullMessage } from "@/lib/utils";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import { KnowledgeSkeleton } from "./knowledge-skeleton";
 import { UploadDialog } from "./upload-dialog";
 
-const POLL_MS = 3000;
+const STATUS_FILTERS = ["ready", "processing", "pending", "failed"] as const;
 const isActive = (s: DocStatus) => s === "pending" || s === "processing";
 
 function StatCard({
@@ -34,7 +38,7 @@ function StatCard({
   tone = "default",
 }: {
   label: string;
-  value: number;
+  value: number | null;
   icon: typeof Files;
   tone?: "default" | "danger";
 }) {
@@ -42,7 +46,7 @@ function StatCard({
     <Card className="flex items-center gap-4 p-4">
       <div
         className={
-          tone === "danger" && value > 0
+          tone === "danger" && (value ?? 0) > 0
             ? "flex size-10 items-center justify-center rounded-md bg-danger-bg text-danger"
             : "flex size-10 items-center justify-center rounded-md bg-accent text-accent-foreground"
         }
@@ -50,7 +54,7 @@ function StatCard({
         <Icon className="size-5" aria-hidden="true" />
       </div>
       <div>
-        <p className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
+        <p className="text-2xl font-semibold tabular-nums">{value === null ? "—" : value.toLocaleString()}</p>
         <p className="text-sm text-muted-foreground">{label}</p>
       </div>
     </Card>
@@ -58,63 +62,32 @@ function StatCard({
 }
 
 export function KnowledgeView() {
-  const { data, loading, error, reload, refresh, setData } = useAsync(listKnowledgeDocs);
+  const url = useUrlList();
+  const { page, pageSize } = url;
+  const q = url.get("q");
+  const status = oneOf(url.get("status"), STATUS_FILTERS);
+  const kind = oneOf(url.get("type"), Object.keys(FILE_KIND_LABEL) as FileKind[]);
+  const [query, setQuery] = useSearchBox(q, (text) => url.set({ q: text }, "replace"));
+  const list = useLoad(
+    () => listKnowledgeDocs({ q, status, kind, page, pageSize }),
+    JSON.stringify([q, status, kind, page, pageSize]),
+  );
+  useKeepPageInRange(list, page, pageSize, url.setPage);
   const toast = useToast();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | DocStatus>("all");
-  const [kind, setKind] = useState<"all" | FileKind>("all");
   const [toDelete, setToDelete] = useState<KnowledgeDoc | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
 
-  // While anything is waiting or being indexed, refresh every 3 seconds.
-  // Polling stops by itself once every document is READY or FAILED.
-  const hasActive = data?.some((d) => isActive(d.status)) ?? false;
-  useEffect(() => {
-    if (!hasActive) return;
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [hasActive, refresh]);
-
-  // Tell the user when a document finishes (or fails), matched by file name.
-  const lastStatus = useRef<Map<string, DocStatus> | null>(null);
-  useEffect(() => {
-    if (!data) return;
-    const before = lastStatus.current;
-    if (before) {
-      for (const d of data) {
-        const was = before.get(d.name);
-        if (was && isActive(was) && d.status === "ready")
-          toast.success(`“${d.name}” is indexed and ready.`);
-        else if (was && isActive(was) && d.status === "failed")
-          toast.error(
-            isStorageFullMessage(d.error)
-              ? `“${d.name}” was not indexed. ${d.error}`
-              : `Indexing failed for “${d.name}”. See the error in the list.`,
-          );
-      }
-    }
-    lastStatus.current = new Map(data.map((d) => [d.name, d.status]));
-  }, [data, toast]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (data ?? []).filter(
-      (d) =>
-        (status === "all" || d.status === status) &&
-        (kind === "all" || d.kind === kind) &&
-        (!q || d.name.toLowerCase().includes(q)),
-    );
-  }, [data, query, status, kind]);
-
-  const totals = useMemo(() => {
-    const docs = data ?? [];
-    return {
-      total: docs.length,
-      chunks: docs.reduce((n, d) => n + (d.chunks ?? 0), 0),
-      failed: docs.filter((d) => d.status === "failed").length,
-    };
-  }, [data]);
+  // Totals of all documents; while anything is being indexed it refreshes, and says when a document finishes.
+  const { summary, watch, forget } = useDocumentSummary(getKnowledgeSummary, list.reload, (name, ok, error) => {
+    if (ok) toast.success(`“${name}” is indexed and ready.`);
+    else
+      toast.error(
+        isStorageFullMessage(error)
+          ? `“${name}” was not indexed. ${error}`
+          : `Indexing failed for “${name}”. See the error in the list.`,
+      );
+  });
 
   async function handleUpload(files: File[]) {
     // Throws on network / server errors; the dialog shows that message.
@@ -127,8 +100,10 @@ export function KnowledgeView() {
           ? `“${result.accepted[0].file_name}” uploaded. Indexing will start shortly.`
           : `${n} files uploaded. Indexing will run one file at a time.`,
       );
+      url.setPage(1); // the newest documents are on the first page
     }
-    await refresh();
+    await watch(result.accepted.map((a) => a.file_name));
+    list.reload();
   }
 
   async function handleReindex(doc: KnowledgeDoc) {
@@ -136,7 +111,8 @@ export function KnowledgeView() {
     try {
       await reindexDoc(doc.id);
       toast.info(`Re-indexing “${doc.name}”…`);
-      await refresh();
+      await watch([doc.name]);
+      list.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Re-index failed.");
     } finally {
@@ -148,8 +124,9 @@ export function KnowledgeView() {
     setBusyId(doc.id);
     try {
       await deleteKnowledgeDoc(doc.id);
-      setData((prev) => prev.filter((d) => d.id !== doc.id));
       setToDelete(null);
+      list.reload(); // after the last item of a page the list moves to the previous page
+      void forget(doc.name);
       toast.success(`“${doc.name}” was deleted.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Delete failed.");
@@ -158,7 +135,12 @@ export function KnowledgeView() {
     }
   }
 
-  const filtersActive = query !== "" || status !== "all" || kind !== "all";
+  const filtersActive = q !== "" || status !== "" || kind !== "";
+  const data = list.data;
+  function clearFilters() {
+    setQuery("");
+    url.set({ q: "", status: "", type: "" });
+  }
 
   return (
     <PageContainer>
@@ -174,22 +156,22 @@ export function KnowledgeView() {
 
       <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} onSubmit={handleUpload} />
 
-      {loading && <KnowledgeSkeleton />}
+      {!data && !list.error && <KnowledgeSkeleton />}
 
-      {error && (
+      {list.error && (
         <ErrorNotice
           title="Could not load documents"
-          message={error}
-          action={<Button variant="secondary" size="sm" onClick={reload}>Try again</Button>}
+          message={list.error}
+          action={<Button variant="secondary" size="sm" onClick={list.reload}>Try again</Button>}
         />
       )}
 
       {data && (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-3">
-            <StatCard label="Total documents" value={totals.total} icon={Files} />
-            <StatCard label="Total chunks" value={totals.chunks} icon={Layers} />
-            <StatCard label="Failed" value={totals.failed} icon={AlertTriangle} tone="danger" />
+            <StatCard label="Total documents" value={summary?.total ?? null} icon={Files} />
+            <StatCard label="Total chunks" value={summary?.chunks ?? null} icon={Layers} />
+            <StatCard label="Failed" value={summary?.failed ?? null} icon={AlertTriangle} tone="danger" />
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -210,8 +192,8 @@ export function KnowledgeView() {
             </div>
             <div>
               <label htmlFor="kb-status" className="sr-only">Filter by status</label>
-              <Select id="kb-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-                <option value="all">All statuses</option>
+              <Select id="kb-status" value={status} onChange={(e) => url.set({ status: e.target.value })}>
+                <option value="">All statuses</option>
                 <option value="ready">Ready</option>
                 <option value="processing">Processing</option>
                 <option value="pending">Pending</option>
@@ -220,8 +202,8 @@ export function KnowledgeView() {
             </div>
             <div>
               <label htmlFor="kb-kind" className="sr-only">Filter by file type</label>
-              <Select id="kb-kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                <option value="all">All file types</option>
+              <Select id="kb-kind" value={kind} onChange={(e) => url.set({ type: e.target.value })}>
+                <option value="">All file types</option>
                 {(Object.keys(FILE_KIND_LABEL) as FileKind[]).map((k) => (
                   <option key={k} value={k}>{FILE_KIND_LABEL[k]}</option>
                 ))}
@@ -230,7 +212,9 @@ export function KnowledgeView() {
           </div>
 
           <Card className="overflow-hidden">
-            {filtered.length === 0 ? (
+            {data.items.length === 0 && data.total > 0 ? (
+              <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
+            ) : data.items.length === 0 ? (
               <EmptyState
                 icon={BookOpen}
                 title={filtersActive ? "No documents match your filters" : "No documents indexed yet"}
@@ -248,11 +232,7 @@ export function KnowledgeView() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => {
-                        setQuery("");
-                        setStatus("all");
-                        setKind("all");
-                      }}
+                      onClick={clearFilters}
                     >
                       Clear filters
                     </Button>
@@ -260,7 +240,7 @@ export function KnowledgeView() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
                 <table className="w-full min-w-[820px] text-sm">
                   <caption className="sr-only">Indexed documents</caption>
                   <thead>
@@ -274,7 +254,7 @@ export function KnowledgeView() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((d) => (
+                    {data.items.map((d) => (
                       <tr key={d.id} className="border-b border-border align-top last:border-0">
                         <td className="px-4 py-3">
                           <div className="flex items-start gap-3">
@@ -323,10 +303,17 @@ export function KnowledgeView() {
                 </table>
               </div>
             )}
+            {data.total > 0 && (
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={data.total}
+                loading={list.switching}
+                onPage={url.setPage}
+                onPageSize={url.setPageSize}
+              />
+            )}
           </Card>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Showing {filtered.length} of {totals.total} documents.
-          </p>
         </>
       )}
 

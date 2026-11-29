@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Lock, Search, ShieldCheck, UserCheck, UserPlus, Users } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
@@ -11,14 +11,16 @@ import { EmptyState, ErrorNotice } from "@/components/ui/empty-state";
 import { Input, Select } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { useLoad } from "@/hooks/use-load";
+import { oneOf, useKeepPageInRange, useSearchBox, useUrlList } from "@/hooks/use-url-list";
 import { listDepartments, listUsers } from "@/lib/auth-api";
 import type { AuthUser, Role, UserStatus } from "@/lib/types";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { RoleBadge, UserStatusBadge } from "./badges";
 import { CreateUserDialog } from "./create-user-dialog";
 import { TempPasswordDialog } from "./temp-password-dialog";
 
-const PAGE_SIZE = 20;
+const ROLES = ["ADMIN", "USER"] as const;
+const STATUSES = ["active", "disabled", "locked", "expired"] as const;
 
 function StatCard({ label, value, icon: Icon }: { label: string; value: number | null; icon: typeof Users }) {
   return (
@@ -34,53 +36,46 @@ function StatCard({ label, value, icon: Icon }: { label: string; value: number |
   );
 }
 
-/** Runs the search a moment after the person stops typing. */
-function useDebounced(value: string, ms = 350) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
-
 export function UsersView() {
-  const [search, setSearch] = useState("");
-  const [department, setDepartment] = useState("");
-  const [role, setRole] = useState<"" | Role>("");
-  const [status, setStatus] = useState<"" | UserStatus>("");
-  const [page, setPage] = useState(1);
+  const url = useUrlList();
+  const { page, pageSize } = url;
+  const applied = url.get("search");
+  const department = /^\d+$/.test(url.get("department")) ? url.get("department") : "";
+  const role = oneOf<Role>(url.get("role"), ROLES);
+  const status = oneOf<UserStatus>(url.get("status"), STATUSES);
+  const [search, setSearch] = useSearchBox(applied, (text) => url.set({ search: text }, "replace"));
   const [createOpen, setCreateOpen] = useState(false);
   const [created, setCreated] = useState<{ user: AuthUser; password: string } | null>(null);
-  const debounced = useDebounced(search);
 
   const departments = useLoad(listDepartments, "departments");
   const list = useLoad(
     () =>
       listUsers({
-        search: debounced,
+        search: applied,
         department_id: department ? Number(department) : undefined,
         role: role || undefined,
         status: status || undefined,
         page,
-        page_size: PAGE_SIZE,
+        page_size: pageSize,
       }),
-    JSON.stringify([debounced, department, role, status, page]),
+    JSON.stringify([applied, department, role, status, page, pageSize]),
   );
-  // Summary cards: one tiny request each (page_size 1, only the total is used).
+  useKeepPageInRange(list, page, pageSize, url.setPage);
+  // Summary cards: one small request each (the smallest page; only the total is used).
   const totals = useLoad(async () => {
     const [all, active, admins, locked] = await Promise.all([
-      listUsers({ page_size: 1 }),
-      listUsers({ status: "active", page_size: 1 }),
-      listUsers({ role: "ADMIN", page_size: 1 }),
-      listUsers({ status: "locked", page_size: 1 }),
+      listUsers({ page_size: 10 }),
+      listUsers({ status: "active", page_size: 10 }),
+      listUsers({ role: "ADMIN", page_size: 10 }),
+      listUsers({ status: "locked", page_size: 10 }),
     ]);
     return { all: all.total, active: active.total, admins: admins.total, locked: locked.total };
   }, "totals");
 
-  const filtersActive = Boolean(search || department || role || status);
+  const filtersActive = Boolean(applied || department || role || status);
   function clearFilters() {
-    setSearch(""); setDepartment(""); setRole(""); setStatus(""); setPage(1);
+    setSearch("");
+    url.set({ search: "", department: "", role: "", status: "" });
   }
   const reloadAll = () => { list.reload(); totals.reload(); };
 
@@ -113,12 +108,12 @@ export function UsersView() {
             placeholder="Search name, employee number or designation…"
             className="pl-9"
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <div>
           <label htmlFor="u-dept" className="sr-only">Filter by department</label>
-          <Select id="u-dept" value={department} onChange={(e) => { setDepartment(e.target.value); setPage(1); }}>
+          <Select id="u-dept" value={department} onChange={(e) => url.set({ department: e.target.value })}>
             <option value="">All departments</option>
             {(departments.data ?? []).map((d) => (
               <option key={d.department_id} value={d.department_id}>{d.name}</option>
@@ -127,7 +122,7 @@ export function UsersView() {
         </div>
         <div>
           <label htmlFor="u-role" className="sr-only">Filter by role</label>
-          <Select id="u-role" value={role} onChange={(e) => { setRole(e.target.value as "" | Role); setPage(1); }}>
+          <Select id="u-role" value={role} onChange={(e) => url.set({ role: e.target.value })}>
             <option value="">All roles</option>
             <option value="ADMIN">Administrator</option>
             <option value="USER">User</option>
@@ -135,7 +130,7 @@ export function UsersView() {
         </div>
         <div>
           <label htmlFor="u-status" className="sr-only">Filter by status</label>
-          <Select id="u-status" value={status} onChange={(e) => { setStatus(e.target.value as "" | UserStatus); setPage(1); }}>
+          <Select id="u-status" value={status} onChange={(e) => url.set({ status: e.target.value })}>
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="disabled">Disabled</option>
@@ -161,7 +156,9 @@ export function UsersView() {
 
       {list.data && (
         <Card className="overflow-hidden">
-          {list.data.items.length === 0 ? (
+          {list.data.items.length === 0 && list.data.total > 0 ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>
+          ) : list.data.items.length === 0 ? (
             <EmptyState
               icon={Users}
               title={filtersActive ? "No users match your filters" : "No users yet"}
@@ -175,7 +172,7 @@ export function UsersView() {
               }
             />
           ) : (
-            <div className="overflow-x-auto" aria-busy={list.loading}>
+            <div className={cn("overflow-x-auto", list.switching && "opacity-60")} aria-busy={list.switching}>
               <table className="w-full min-w-[1100px] text-sm">
                 <caption className="sr-only">Users</caption>
                 <thead>
@@ -222,7 +219,14 @@ export function UsersView() {
             </div>
           )}
           {list.data.total > 0 && (
-            <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={list.data.total}
+              loading={list.switching}
+              onPage={url.setPage}
+              onPageSize={url.setPageSize}
+            />
           )}
         </Card>
       )}
