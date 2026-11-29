@@ -111,9 +111,7 @@ export function describeEvent(e: AuditEvent): string {
     case "SPEECH_TRANSCRIBE":
       return `${text(d.duration_seconds)} s of audio, transcribed in ${text(d.processing_seconds)} s (language ${text(d.language)}${d.detected_language && d.detected_language !== d.language ? `, heard as ${text(d.detected_language)}` : ""})`;
     case "STORAGE_WARNING":
-      return d.backend === "postgres"
-        ? `Only ${text(d.disk_free_percent)}% of the disk (${text(d.disk_free_gb)} GB) is free; warning below ${text(d.warn_free_percent)}% (database ${text(d.used_mb)} MB)`
-        : `${text(d.percent_used)}% of ${text(d.limit_gb)} GB used (${text(d.used_mb)} MB); warning level ${text(d.warn_percent)}%`;
+      return `Only ${text(d.disk_free_percent)}% of the disk (${text(d.disk_free_gb)} GB) is free; warning below ${text(d.warn_free_percent)}% (database ${text(d.used_mb)} MB)`;
     case "PERMISSION_EXPIRED":
       return `Ended ${formatDateTime(text(d.valid_until))}`;
     case "PASSWORD_CHANGED":

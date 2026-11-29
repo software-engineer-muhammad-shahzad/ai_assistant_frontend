@@ -123,7 +123,6 @@ export interface ApiHealth {
   status: string;
 }
 export interface DbHealth {
-  /** Which database is active: "oracle" or "postgres" (DB_BACKEND). */
   backend: string;
   database: string;
   documents: number;
@@ -255,31 +254,8 @@ export interface MyDocument {
   chat_title?: string | null;
 }
 
-/** GET /admin/storage: how much of the database size limit (Oracle Free: 12 GB) is used. */
-export interface OracleStorageReport {
-  backend: "oracle";
-  used_bytes: number;
-  used_mb: number;
-  limit_gb: number;
-  limit_mb: number;
-  percent_used: number;
-  remaining_mb: number;
-  /** Usage above this percent raises the warning. */
-  warn_percent: number;
-  warning: boolean;
-  breakdown: { key: string; label: string; bytes: number; mb: number; percent_of_used: number }[];
-  other_tables: { name: string; mb: number }[];
-  chunks: {
-    count: number;
-    avg_bytes_per_chunk: number | null;
-    chunks_per_page: number | null;
-    pages_indexed: number;
-  };
-  estimate: { more_chunks: number | null; more_pages: number | null };
-}
-
-/** GET /admin/storage with DB_BACKEND=postgres: no size limit, so the free disk space is what counts. */
-export interface PostgresStorageReport {
+/** GET /admin/storage: the database has no size limit, so the free disk space is what counts. */
+export interface StorageReport {
   backend: "postgres";
   used_bytes: number;
   used_mb: number;
@@ -296,5 +272,3 @@ export interface PostgresStorageReport {
   chunks: { count: number; avg_bytes_per_chunk: number | null; chunks_per_page: number | null; pages_indexed: number };
   estimate: { more_chunks: number | null; more_pages: number | null };
 }
-
-export type StorageReport = OracleStorageReport | PostgresStorageReport;

@@ -8,7 +8,7 @@ import type { StorageReport } from "@/lib/types";
 
 const RECHECK_MS = 10 * 60_000;
 
-/** For administrators: a warning under the header when the database is above the warning level. */
+/** For administrators: a warning under the header when the disk that holds the database is nearly full. */
 export function StorageBanner() {
   const [report, setReport] = useState<StorageReport | null>(null);
 
@@ -27,24 +27,6 @@ export function StorageBanner() {
   }, []);
 
   if (!report || !report.warning) return null;
-  if (report.backend === "postgres") {
-    return (
-      <div
-        role="alert"
-        className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-border bg-warning-bg px-4 py-1.5 text-center text-xs text-warning"
-      >
-        <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>
-          {report.disk.available
-            ? `Disk space is low: only ${report.disk.free_percent}% (${report.disk.free_gb} GB) is free where the database is stored (warning below ${report.warn_free_percent}%).`
-            : "Disk space is low."}
-        </span>
-        <Link href="/status" className="font-medium underline underline-offset-2">
-          See details
-        </Link>
-      </div>
-    );
-  }
   return (
     <div
       role="alert"
@@ -52,8 +34,9 @@ export function StorageBanner() {
     >
       <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
       <span>
-        Database storage is {report.percent_used}% full ({report.used_mb.toLocaleString()} MB of {report.limit_gb} GB;
-        the warning level is {report.warn_percent}%).
+        {report.disk.available
+          ? `Disk space is low: only ${report.disk.free_percent}% (${report.disk.free_gb} GB) is free where the database is stored (warning below ${report.warn_free_percent}%).`
+          : "Disk space is low."}
       </span>
       <Link href="/status" className="font-medium underline underline-offset-2">
         See details

@@ -148,7 +148,7 @@ export function StatusView() {
           endpoint="/health/db"
           state={db}
           details={(d) => [
-            { label: "Type", value: d.backend === "postgres" ? "PostgreSQL + pgvector" : "Oracle 26ai" },
+            { label: "Type", value: "PostgreSQL + pgvector" },
             { label: "Connection", value: d.database },
             { label: "Documents", value: d.documents.toLocaleString() },
             { label: "Chunks", value: d.chunks.toLocaleString() },

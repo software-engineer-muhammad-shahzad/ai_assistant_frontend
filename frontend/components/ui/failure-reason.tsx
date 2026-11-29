@@ -2,7 +2,7 @@ import { HardDrive } from "lucide-react";
 import { isStorageFullMessage } from "@/lib/utils";
 
 /**
- * Why a document failed. Normally one red line. When the database size limit stopped the upload, a clear
+ * Why a document failed. Normally one red line. When a full database disk stopped the upload, a clear
  * notice that says what to do.
  */
 export function FailureReason({ message }: { message: string }) {

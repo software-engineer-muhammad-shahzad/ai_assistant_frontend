@@ -41,9 +41,9 @@ export function formatRelative(iso: string): string {
   return formatDate(iso);
 }
 
-/** The message the backend stores when the database size limit (Oracle Free: 12 GB) stopped an upload. */
+/** The message the backend stores when a full disk stopped an upload (backend/storage/errors.py). */
 export function isStorageFullMessage(message: string | null | undefined): boolean {
-  return !!message && /database storage limit reached/i.test(message);
+  return !!message && /no free disk space left/i.test(message);
 }
 
 export function formatBytes(bytes: number): string {

@@ -1,4 +1,23 @@
+# Secrets: never committed
+.env*
+!.env.example
+
+# Python
 .venv/
 venv/
 __pycache__/
-.env*
+*.pyc
+.pytest_cache/
+
+# Node / Next.js: packages and build output
+node_modules/
+.next/
+out/
+frontend/tsconfig.tsbuildinfo
+
+# Chat and audit archives (D:\ai_assitant\archives): real users' questions.
+# Anchored with "/" : frontend/app/archives and frontend/components/archives are source code.
+/archives/
+
+# Logs
+*.log
