@@ -108,6 +108,19 @@ export const fromDateTimeInput = (value: string) => new Date(`${value}:00${OFFSE
 /** The last second of the chosen day, as an exact moment. */
 export const endOfDayIso = (date: string) => new Date(`${date}T23:59:59${OFFSET}`).toISOString();
 
+/**
+ * The days chosen in a "From" / "To" filter, as the exact moments the server compares with: from the start of the
+ * first day up to (not including) the start of the day after the last one, in Pakistan time.
+ */
+export function dayRange(from: string, to: string): { date_from?: string; date_to?: string } {
+  const moment = (day: string, daysLater: number) => {
+    if (!day) return undefined;
+    const time = parseDate(day).getTime() + daysLater * DAY_MS;
+    return Number.isNaN(time) ? day : new Date(time).toISOString(); // a nonsense date: the server says so
+  };
+  return { date_from: moment(from, 0), date_to: moment(to, 1) };
+}
+
 /* ------------------------------------------------ grouping */
 
 const AGE_GROUPS = ["Today", "Yesterday", "Last 7 days", "Older"] as const;

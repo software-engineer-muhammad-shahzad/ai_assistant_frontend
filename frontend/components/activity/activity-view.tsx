@@ -17,7 +17,7 @@ import { useLoad } from "@/hooks/use-load";
 import { oneOf, useKeepPageInRange, useUrlList } from "@/hooks/use-url-list";
 import { ACTIONS, actionMeta, describeEvent } from "@/lib/audit-format";
 import { exportAuditCsv, listAudit, listDepartments, type AuditFilters } from "@/lib/auth-api";
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { dayRange, formatDateTime, formatRelative } from "@/lib/format";
 import { EventIcon } from "./event-icon";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -46,13 +46,12 @@ export function ActivityView() {
 
   const departments = useLoad(listDepartments, "departments");
 
-  // dates are local calendar days; the server treats them as UTC days
+  // the chosen days are Pakistan days, like the times in the table
   const filters: AuditFilters = {
     user: applied.user.trim() || undefined,
     department_id: applied.department ? Number(applied.department) : undefined,
     action: applied.action || undefined,
-    date_from: applied.dateFrom || undefined,
-    date_to: applied.dateTo || undefined,
+    ...dayRange(applied.dateFrom, applied.dateTo),
   };
   const list = useLoad(
     () => listAudit({ ...filters, page, page_size: pageSize }),

@@ -22,7 +22,7 @@ import {
   type ArchiveType,
 } from "@/lib/archives-api";
 import { ACTIONS, actionMeta, describeEvent } from "@/lib/audit-format";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { dayRange, formatDateTime, formatNumber } from "@/lib/format";
 import { EventIcon } from "@/components/activity/event-icon";
 
 interface Applied {
@@ -61,8 +61,7 @@ export function ArchiveSearchPanel() {
         type: applied.type,
         user: applied.user.trim() || undefined,
         action: applied.type === "audit" ? applied.action || undefined : undefined,
-        date_from: applied.dateFrom || undefined,
-        date_to: applied.dateTo || undefined,
+        ...dayRange(applied.dateFrom, applied.dateTo), // Pakistan days, like the times in the table
         page,
         page_size: pageSize,
       });

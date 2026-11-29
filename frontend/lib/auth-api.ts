@@ -1,5 +1,6 @@
 /** Login, users, departments, permissions and audit calls (backend Phase 2b). */
 import { API_URL, ApiError, jsonBody, readErrorDetail, request } from "./api";
+import { dateInputValue } from "./format";
 import type {
   AuditEvent,
   AuthUser,
@@ -162,7 +163,7 @@ export async function exportAuditCsv(f: AuditFilters): Promise<void> {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `audit_${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `audit_${dateInputValue(new Date().toISOString())}.csv`;
   document.body.appendChild(link);
   link.click();
   link.remove();
