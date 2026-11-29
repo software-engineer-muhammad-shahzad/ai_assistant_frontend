@@ -18,6 +18,8 @@ frontend/tsconfig.tsbuildinfo
 # Chat and audit archives (D:\ai_assitant\archives): real users' questions.
 # Anchored with "/" : frontend/app/archives and frontend/components/archives are source code.
 /archives/
+# copies kept by "backup --restore" (and by the manual restore steps)
+/archives_damaged*/
 
 # Logs
 *.log

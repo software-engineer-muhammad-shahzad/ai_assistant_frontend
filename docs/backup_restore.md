@@ -53,9 +53,68 @@ The test restore never touches `safety_ai`. It restores into a temporary databas
 server (port 55432), compares the row counts with the manifest, checks the two search indexes, runs a vector search and
 drops `restore_check` again. Run it **at least once a week**, and look at `backup.log` to see that the daily backup ran.
 
-## Restore for real, after a disaster
+## Restore after damage: one command
 
-Do this only when the real database or the files are lost or damaged. Everything entered after the chosen backup is lost.
+Use this when the **database or the files are damaged or wrong** (bad data, a mistaken deletion, a bug) while
+PostgreSQL itself still runs on this computer. **Everything entered after the chosen backup will be gone** from the
+restored application. For a lost or new computer, use the manual steps further down.
+
+1. Stop the backend (Ctrl+C in its window). Stop the frontend too.
+2. Look at the backups and choose one:
+
+```powershell
+cd D:\ai_assitant
+backend\venv\Scripts\python.exe -m backend.ops.backup --list
+```
+
+3. Restore it (a folder name from the list, or `latest`):
+
+```powershell
+backend\venv\Scripts\python.exe -m backend.ops.backup --restore 2026-12-01_1330
+backend\venv\Scripts\python.exe -m backend.ops.backup --restore latest
+```
+
+> If the damage happened a while ago, `latest` may already contain it. Check the dates and the counts the command shows.
+> To keep today's state as well, make a backup first and then restore the older folder **by its name**.
+
+The command shows the backup's date and row counts next to the current ones, and asks you to type `RESTORE`. Then it
+asks for the password of the PostgreSQL administrator (`postgres`, setting `PG_ADMIN_USER`). The password is not shown
+and not stored.
+
+### What it does
+
+1. Checks that the backend is not running, that the backup is complete and that its dump is readable.
+2. Pauses the scheduled backup task, and enables it again at the end (also after a failure). If Windows does not allow
+   this, it warns and continues.
+3. **Renames** the current database to `safety_ai_damaged_<date>_<time>` (other connections are ended).
+4. Creates a new `safety_ai` with the same encoding and locale, owned by `safety_app`, and fills it from the dump.
+5. **Renames** `user_uploads` and `archives` to `..._damaged_<date>_<time>` and copies the backup's folders into place.
+6. Checks row counts against the backup, the two search indexes, the keyword column, one vector search and the
+   identity numbers, and runs `ANALYZE`.
+
+If anything fails, it puts everything back as it was before and says so. Nothing that existed is ever deleted. Closing
+the window or switching off the computer in the middle prevents that: then check the database names with
+`psql -U postgres -l` and the folder names, and rename them back, or run the command again.
+
+### Afterwards
+
+1. Start the app, check the Status page, open an old chat and ask a question.
+2. Make a fresh backup: `backend\venv\Scripts\python.exe -m backend.ops.backup`
+3. After a few days, delete the damaged copies. The command prints the exact lines; they look like this:
+
+```powershell
+& "C:\Program Files\PostgreSQL\19\bin\psql.exe" -h localhost -p 5432 -U postgres -d postgres -c "DROP DATABASE safety_ai_damaged_20261201_1405"
+Remove-Item -LiteralPath "D:\ai_assitant\backend\user_uploads_damaged_20261201_1405" -Recurse -Force
+Remove-Item -LiteralPath "D:\ai_assitant\archives_damaged_20261201_1405" -Recurse -Force
+```
+
+The old database and these folders hold personal data. Git ignores the folders, but delete them once you no longer need
+them.
+
+## Manual restore (fallback)
+
+Use these steps if the command above cannot be used: the database does not exist any more, PostgreSQL was installed
+again, or the command fails and the reason cannot be fixed.
 
 ### 0. Prepare
 
