@@ -1,35 +1,13 @@
-import { useEffect } from "react";
-import { AlertCircle, Loader2, Paperclip, ShieldCheck, Volume2, VolumeX } from "lucide-react";
+import { AlertCircle, Loader2, Paperclip } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { stopIfSpeaking, toggleSpeaking, useSpeaker } from "@/lib/audio-player";
+import { Crest } from "@/components/layout/brand";
 import type { Message, Suggestion } from "@/lib/types";
+import { CopyButton, SpeakButton } from "./answer-actions";
 import { DataResultView } from "./data-result";
 import { Followups } from "./followups";
+import { InfoTip } from "./info-tip";
 import { Markdown } from "./markdown";
 import { Sources } from "./sources";
-
-/** Read the answer aloud (offline voice). Click again to stop; only one answer plays at a time. */
-function SpeakButton({ id, text }: { id: string; text: string }) {
-  const { status, error } = useSpeaker(id);
-  useEffect(() => () => stopIfSpeaking(id), [id]);
-  const label = status === "playing" ? "Stop reading aloud" : status === "loading" ? "Preparing audio" : "Read this answer aloud";
-  return (
-    <div className="mt-2 flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => void toggleSpeaking(id, text)}
-        aria-label={label}
-        aria-pressed={status === "playing"}
-        title={label}
-        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-      >
-        {status === "loading" ? <Loader2 className="size-4 animate-spin" /> : status === "playing" ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-      </button>
-      {status === "loading" && <span className="text-xs text-muted-foreground" role="status">Preparing audio…</span>}
-      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
-    </div>
-  );
-}
 
 export function MessageBubble({
   message,
@@ -42,7 +20,7 @@ export function MessageBubble({
   onSuggest?: (accept: boolean, suggestion: Suggestion) => void;
   message: Message;
   streaming?: boolean;
-  /** Ask a suggested follow-up question. */
+  /** Ask a suggested follow-up question. Given only for the latest answer: older ones show no suggestions. */
   onAsk?: (question: string) => void;
   /** An answer is being prepared: the suggestions cannot be clicked now. */
   busy?: boolean;
@@ -51,49 +29,47 @@ export function MessageBubble({
   if (message.role === "user") {
     return (
       <div className="flex flex-col items-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">
-          <p dir="auto" className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed">
-            {message.content}
-          </p>
-          {message.attachments && message.attachments.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-1.5">
-              {message.attachments.map((name) => (
-                <li
-                  key={name}
-                  className="inline-flex items-center gap-1 rounded bg-black/15 px-2 py-0.5 text-xs"
-                >
-                  <Paperclip className="size-3" aria-hidden="true" />
-                  {name}
-                </li>
-              ))}
-            </ul>
-          )}
+        <div className="flex w-full items-center justify-end gap-1">
+          {message.searchedIn && <InfoTip label="What was searched" text={`Searched in: ${message.searchedIn}`} />}
+          <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-bubble px-4 py-2.5 text-bubble-foreground">
+            <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed">
+              {message.content}
+            </p>
+            {message.attachments && message.attachments.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {message.attachments.map((name) => (
+                  <li
+                    key={name}
+                    className="inline-flex items-center gap-1 rounded bg-black/20 px-2 py-0.5 text-xs"
+                  >
+                    <Paperclip className="size-3" aria-hidden="true" />
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
         {message.searchedAs && (
           <p dir="auto" className="mt-1 max-w-[85%] text-xs text-muted-foreground">
             Searched as: {message.searchedAs}
           </p>
         )}
-        {message.searchedIn && (
-          <p dir="auto" className="mt-1 max-w-[85%] text-xs text-muted-foreground">
-            Searched in: {message.searchedIn}
-          </p>
-        )}
         {message.suggestion && onSuggest && (
-          <p className="mt-1 flex max-w-[85%] flex-wrap items-center justify-end gap-2 text-xs">
+          <p className="mt-2 flex max-w-[85%] flex-wrap items-center justify-end gap-2 text-sm">
             <span className="text-muted-foreground">{message.suggestion.message}</span>
             <button
               type="button"
               disabled={busy}
               onClick={() => onSuggest(true, message.suggestion!)}
-              className="rounded border border-border bg-surface px-2 py-0.5 font-medium hover:bg-surface-muted disabled:opacity-50"
+              className="rounded-md border border-control-border bg-surface px-3 py-0.5 font-medium hover:bg-surface-muted disabled:opacity-50"
             >
               Yes
             </button>
             <button
               type="button"
               onClick={() => onSuggest(false, message.suggestion!)}
-              className="rounded px-2 py-0.5 text-muted-foreground hover:bg-surface-muted"
+              className="rounded-md px-3 py-0.5 text-muted-foreground hover:bg-surface-muted"
             >
               No
             </button>
@@ -116,24 +92,23 @@ export function MessageBubble({
     );
   }
 
+  const hasText = message.content.trim().length > 0;
+  const actions =
+    !streaming && hasText ? (
+      <>
+        <CopyButton text={message.content} />
+        {speech.tts && <SpeakButton id={message.id} text={message.content} />}
+      </>
+    ) : null;
+
   return (
     <div className="flex gap-3">
-      <div
-        className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground"
-        aria-hidden="true"
-      >
-        <ShieldCheck className="size-4" />
-      </div>
+      <Crest size={32} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <p className="sr-only">Assistant says:</p>
         <Markdown>{message.content}</Markdown>
-        {speech.tts && !streaming && message.content.trim() && (
-          <SpeakButton id={message.id} text={message.content} />
-        )}
         {message.data && <DataResultView result={message.data} />}
-        {message.sources && message.sources.length > 0 && (
-          <Sources sources={message.sources} messageId={message.id} />
-        )}
+        <Sources sources={message.sources ?? []} messageId={message.id} actions={actions} />
         {onAsk && !streaming && message.followups && message.followups.length > 0 && (
           <Followups questions={message.followups} onAsk={onAsk} disabled={busy} />
         )}
@@ -145,13 +120,8 @@ export function MessageBubble({
 export function ThinkingBubble({ label = "Thinking…" }: { label?: string }) {
   return (
     <div className="flex gap-3" role="status" aria-live="polite">
-      <div
-        className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground"
-        aria-hidden="true"
-      >
-        <ShieldCheck className="size-4" />
-      </div>
-      <div className="flex items-center gap-2 py-1.5 text-sm text-muted-foreground">
+      <Crest size={32} className="mt-0.5" />
+      <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
         <span>{label}</span>
         <span className="sr-only">The assistant is preparing an answer</span>

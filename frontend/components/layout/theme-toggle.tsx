@@ -77,7 +77,7 @@ export function ThemeToggle() {
             className={cn(
               "flex size-7 items-center justify-center rounded-md transition-colors",
               active
-                ? "bg-surface text-foreground shadow-sm"
+                ? "bg-surface text-foreground shadow-sm ring-1 ring-control-border"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

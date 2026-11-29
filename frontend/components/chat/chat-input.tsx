@@ -15,8 +15,7 @@ import {
   uploadFile,
 } from "@/lib/api";
 import { selectionIsEmpty, type Attached, type DocTask, type SourceSelection } from "@/lib/types";
-import { describeSelection } from "@/lib/chat-sources";
-import { cn } from "@/lib/utils";
+import { SearchIn } from "./search-in";
 
 /** The file that is being uploaded / read right now (Uploading -> Reading / OCR -> Ready). */
 interface Progress {
@@ -46,14 +45,16 @@ export function ChatInput({
   prefill,
   attached,
   selection,
+  onSelectionChange,
   onAttached,
   onDetach,
   onQuick,
 }: {
   /** The file attached in this chat (restored with the chat). */
   attached?: Attached | null;
-  /** The "Search in" selection of this chat (changed in the left sidebar; shown here as a read-only line). */
+  /** The "Search in" selection of this chat, chosen with the button above the box. */
   selection: SourceSelection;
+  onSelectionChange: (next: SourceSelection) => void;
   /** A file was uploaded and read: it is attached to the chat and selected under My documents. */
   onAttached?: (fileName: string, docId: number) => void;
   /** The ✕ on the chip: the chat no longer has an attached document (the upload stays in My Uploads). */
@@ -177,25 +178,13 @@ export function ChatInput({
   const canUseDocument = !anyAll && chosenCount >= 1 && chosenCount <= 5 && !busyWithFile && !disabled;
 
   return (
-    <div className="border-t border-border bg-background px-3 pb-3 pt-2 md:px-6">
-      <div className="mx-auto max-w-3xl">
-        {nothingSelected ? (
-          <p role="alert" className="mb-2 text-xs font-medium text-danger">
-            Select at least one source in the sidebar
-          </p>
-        ) : (
-          <p className="mb-2 truncate text-xs text-muted-foreground" title={describeSelection(selection)}>
-            Searching in:{" "}
-            <span className="hidden sm:inline">{describeSelection(selection)}</span>
-            <span className="sm:hidden">{describeSelection(selection, true)}</span>
-          </p>
-        )}
-
+    <div className="shrink-0 bg-background pb-2 pt-1">
+      <div className="chat-column">
         {(progress || attached) && (
           <div className="mb-2">
             <ul className="flex flex-wrap gap-2" aria-label="Attached document">
               {progress ? (
-                <li role="status" className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-surface px-2 py-1 text-xs">
+                <li role="status" className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1 text-sm">
                   <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
                   <span className="truncate">{progress.name}</span>
                   <span className="text-muted-foreground">
@@ -204,7 +193,7 @@ export function ChatInput({
                 </li>
               ) : (
                 attached && attached.state === "expired" ? (
-                  <li className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-surface-muted py-1 pl-2 pr-1 text-xs text-muted-foreground">
+                  <li className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-surface-muted py-1 pl-2.5 pr-1 text-sm text-muted-foreground">
                     <FileIcon kind={fileKindFromName(attached.fileName)} className="size-4 opacity-50" />
                     <span className="truncate">{attached.fileName} (expired)</span>
                     <button
@@ -217,7 +206,10 @@ export function ChatInput({
                     </button>
                   </li>
                 ) : attached && (
-                  <li className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-surface py-1 pl-2 pr-1 text-xs">
+                  <li
+                    title={`Uploaded files are also in My Uploads and are auto-deleted after ${UPLOAD_RETENTION_DAYS} days.`}
+                    className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-surface py-1 pl-2.5 pr-1 text-sm"
+                  >
                     <FileIcon kind={fileKindFromName(attached.fileName)} className="size-4" />
                     <span className="truncate">
                       Attached: <span className="font-medium">{attached.fileName}</span>
@@ -237,9 +229,6 @@ export function ChatInput({
                 )
               )}
             </ul>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Uploaded files are also in My Uploads and are auto-deleted after {UPLOAD_RETENTION_DAYS} days.
-            </p>
           </div>
         )}
 
@@ -254,7 +243,7 @@ export function ChatInput({
         )}
 
         {(error || recorder.error) && (
-          <p role="alert" className="mb-2 text-xs text-danger">
+          <p role="alert" className="mb-2 text-sm text-danger">
             {error ?? recorder.error}
           </p>
         )}
@@ -276,11 +265,16 @@ export function ChatInput({
           </p>
         )}
 
-        <div
-          className={cn(
-            "flex items-end gap-1.5 rounded-xl border border-border bg-surface p-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
+        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <SearchIn selection={selection} onChange={onSelectionChange} refreshKey={attached?.fileName ?? ""} />
+          {nothingSelected && (
+            <p role="alert" className="text-sm font-medium text-danger">
+              Select at least one source to ask a question.
+            </p>
           )}
-        >
+        </div>
+
+        <div className="flex items-end gap-1.5 rounded-xl border border-control-border bg-surface p-2 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
           <input
             ref={fileRef}
             type="file"
@@ -335,7 +329,7 @@ export function ChatInput({
               }
             }}
             placeholder="Ask a safety question…"
-            className="max-h-44 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-[0.9375rem] leading-snug outline-none placeholder:text-muted-foreground focus-visible:outline-none"
+            className="max-h-44 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-none"
           />
           {disabled && onStop ? (
             <Button
@@ -354,8 +348,7 @@ export function ChatInput({
           )}
         </div>
         <p className="mt-1.5 text-center text-xs text-muted-foreground">
-          Enter to send · Shift+Enter for a new line. Answers come from approved
-          documents; check the sources.
+          Answers come from approved documents; check the sources.
         </p>
       </div>
     </div>

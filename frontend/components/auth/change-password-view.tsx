@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Circle, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Circle, KeyRound, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { PageContainer, PageHeader } from "@/components/layout/app-shell";
+import { Brand } from "@/components/layout/brand";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -88,11 +89,8 @@ export function ChangePasswordView() {
     <Card className="w-full max-w-md p-6">
       {forced && (
         <>
-          <div className="mb-4 flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground" aria-hidden="true">
-              <ShieldCheck className="size-5" />
-            </div>
-            <span className="text-base font-semibold">Safety Assistant</span>
+          <div className="mb-5">
+            <Brand />
           </div>
           <h1 className="text-lg font-semibold">You must set a new password before continuing</h1>
           <p className="mt-1 text-sm text-muted-foreground">

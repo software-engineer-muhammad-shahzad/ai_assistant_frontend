@@ -29,16 +29,19 @@ export function formatDateTime(iso: string | null): string {
   return dateTimeFmt.format(new Date(iso));
 }
 
-export function formatRelative(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const min = Math.round(diff / 60000);
-  if (min < 1) return "Just now";
-  if (min < 60) return `${min} min ago`;
-  const hr = Math.round(min / 60);
-  if (hr < 24) return `${hr} h ago`;
-  const day = Math.round(hr / 24);
-  if (day < 7) return `${day} d ago`;
-  return formatDate(iso);
+const AGE_GROUPS = ["Today", "Yesterday", "Last 7 days", "Older"] as const;
+
+/** Items grouped by the local calendar day of their date; empty groups are left out, the order inside is kept. */
+export function groupByAge<T>(items: T[], date: (item: T) => string, now = new Date()) {
+  const dayStart = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
+  const limits = [dayStart(0), dayStart(1), dayStart(7)];
+  const groups = AGE_GROUPS.map((label) => ({ label, items: [] as T[] }));
+  for (const item of items) {
+    const time = new Date(date(item)).getTime();
+    const index = limits.findIndex((limit) => time >= limit);
+    groups[index === -1 ? limits.length : index].items.push(item);
+  }
+  return groups.filter((g) => g.items.length > 0);
 }
 
 /** The message the backend stores when a full disk stopped an upload (backend/storage/errors.py). */

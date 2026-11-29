@@ -1,4 +1,5 @@
-import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { Crest } from "@/components/layout/brand";
 
 /** Suggested questions shown in the empty chat (clicking one fills the input box). */
 const EXAMPLE_QUESTIONS = [
@@ -10,10 +11,8 @@ const EXAMPLE_QUESTIONS = [
 
 export function ChatEmpty({ onPick }: { onPick: (q: string) => void }) {
   return (
-    <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-4 py-10 text-center">
-      <div className="flex size-14 items-center justify-center rounded-full bg-accent text-accent-foreground">
-        <ShieldCheck className="size-7" aria-hidden="true" />
-      </div>
+    <div className="chat-column flex min-h-full flex-col items-center justify-center py-8 text-center">
+      <Crest size={80} />
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">
         How can I help with safety today?
       </h1>
@@ -21,17 +20,17 @@ export function ChatEmpty({ onPick }: { onPick: (q: string) => void }) {
         Ask about policies and procedures, or about incident records. Every
         answer shows where it came from.
       </p>
-      <ul className="mt-8 grid w-full gap-3 sm:grid-cols-2">
+      <ul className="mt-8 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
         {EXAMPLE_QUESTIONS.map((q) => (
           <li key={q}>
             <button
               type="button"
               onClick={() => onPick(q)}
-              className="group flex h-full w-full items-start justify-between gap-2 rounded-lg border border-border bg-surface p-4 text-left text-sm transition-colors hover:border-primary hover:bg-accent"
+              className="group flex h-full w-full items-start justify-between gap-2 rounded-lg border border-control-border bg-surface p-4 text-left text-sm transition-colors hover:border-primary hover:bg-accent hover:text-accent-foreground"
             >
               <span>{q}</span>
               <ArrowUpRight
-                className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-primary"
+                className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-gold"
                 aria-hidden="true"
               />
             </button>

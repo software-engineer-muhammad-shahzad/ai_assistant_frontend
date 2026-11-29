@@ -2,49 +2,16 @@
 
 import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ArchiveReminderBanner } from "./archive-reminder";
 import { StorageBanner } from "./storage-banner";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/utils";
-import { NavLinks } from "./nav-links";
+import { Brand } from "./brand";
+import { SidebarBody } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
-
-export function Brand() {
-  return (
-    <div className="flex items-center gap-2.5">
-      {/* Placeholder logo area: replace with the organisation logo (put the file in /public). */}
-      <div
-        className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground"
-        aria-hidden="true"
-      >
-        <ShieldCheck className="size-5" />
-      </div>
-      <span className="text-base font-semibold tracking-tight">
-        Safety Assistant
-      </span>
-    </div>
-  );
-}
-
-/** Navigation. Used by desktop sidebar and mobile drawer. */
-function SidebarBody({
-  onNavigate,
-  collapsed = false,
-}: {
-  onNavigate?: () => void;
-  collapsed?: boolean;
-}) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 overflow-y-auto">
-        <NavLinks onNavigate={onNavigate} collapsed={collapsed} />
-      </div>
-    </div>
-  );
-}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { isAdmin, grant } = useAuth();
@@ -52,7 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false); // desktop icon-only sidebar
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="relative flex h-dvh flex-col overflow-hidden">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
@@ -60,8 +27,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
 
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-3 md:px-4">
-        <div className="flex items-center gap-2">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b-2 border-gold bg-surface px-3 md:px-4">
+        <div className="flex min-w-0 items-center gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -84,7 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
           <Brand />
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 md:gap-2">
           <ThemeToggle />
           <UserMenu />
         </div>
@@ -104,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`hidden shrink-0 border-r border-border bg-surface transition-[width] duration-200 md:flex md:flex-col ${collapsed ? "w-14" : "w-56"}`}
+          className={`hidden shrink-0 border-r border-border bg-surface transition-[width] duration-200 md:flex md:flex-col ${collapsed ? "w-16" : "w-72"}`}
         >
           <SidebarBody collapsed={collapsed} />
         </aside>
@@ -113,14 +80,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <DialogPrimitive.Root open={navOpen} onOpenChange={setNavOpen}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/50 md:hidden" />
-            <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-surface shadow-xl md:hidden">
+            <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl md:hidden">
               <DialogPrimitive.Title className="sr-only">
                 Navigation
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="sr-only">
-                Main site navigation
+                Pages and previous chats
               </DialogPrimitive.Description>
-              <div className="flex h-14 items-center justify-between border-b border-border px-3">
+              <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b-2 border-gold px-3">
                 <Brand />
                 <DialogPrimitive.Close asChild>
                   <Button variant="ghost" size="icon" aria-label="Close menu">
@@ -133,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </DialogPrimitive.Portal>
         </DialogPrimitive.Root>
 
-        <main id="main" className="min-w-0 flex-1 overflow-y-auto">
+        <main id="main" className="relative min-w-0 flex-1 overflow-y-auto">
           {children}
         </main>
       </div>

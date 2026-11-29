@@ -1,8 +1,6 @@
 "use client";
 
-import { MessageCircleQuestion } from "lucide-react";
-
-/** "You might also ask:" chips under an answer. Clicking one asks it as a new question. */
+/** Suggested follow-up questions: compact chips in a row. Clicking one asks it as a new question. */
 export function Followups({
   questions,
   onAsk,
@@ -14,8 +12,7 @@ export function Followups({
 }) {
   if (questions.length === 0) return null;
   return (
-    <section aria-label="Suggested follow-up questions" className="mt-4">
-      <h3 className="mb-2 text-xs font-semibold text-muted-foreground">You might also ask:</h3>
+    <section aria-label="Suggested follow-up questions" className="mt-3">
       <ul className="flex flex-wrap gap-2">
         {questions.map((q) => (
           <li key={q} className="max-w-full">
@@ -24,10 +21,9 @@ export function Followups({
               dir="auto"
               disabled={disabled}
               onClick={() => onAsk(q)}
-              className="inline-flex max-w-full items-start gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-start text-sm transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
+              className="max-w-full break-words rounded-2xl border border-control-border bg-surface px-3.5 py-1 text-start text-sm transition-colors hover:border-primary hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <MessageCircleQuestion className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0 break-words">{q}</span>
+              {q}
             </button>
           </li>
         ))}

@@ -11,9 +11,9 @@ const buttonVariants = cva(
         primary:
           "bg-primary text-primary-foreground hover:bg-primary-hover",
         secondary:
-          "border border-border bg-surface text-foreground hover:bg-surface-muted",
+          "border border-control-border bg-surface text-foreground hover:bg-surface-muted",
         ghost: "text-foreground hover:bg-surface-muted",
-        danger: "bg-danger text-white hover:opacity-90 dark:text-[#2a0a0d]",
+        danger: "bg-danger text-danger-foreground hover:opacity-90",
       },
       size: {
         sm: "h-8 px-3",

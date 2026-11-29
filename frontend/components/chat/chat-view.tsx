@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { History, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   CHATS_PAGE_SIZE,
@@ -17,13 +15,12 @@ import {
   streamChat,
   type ChatOptions,
 } from "@/lib/api";
-import { clearSources, publishSources, refreshUploads } from "@/lib/chat-sources";
+import { clearHistory, publishHistory, takeNewChatWish } from "@/lib/chat-history";
 import { DEFAULT_SELECTION, type Attached, type Chat, type DocTask, type Message, type SourceSelection, type Source, type Suggestion } from "@/lib/types";
 import { Skeleton } from "@/components/ui/card";
 import { uid } from "@/lib/utils";
 import { ChatEmpty } from "./chat-empty";
 import { ChatInput } from "./chat-input";
-import { ChatSidebar } from "./chat-sidebar";
 import { MessageBubble, ThinkingBubble } from "./message-bubble";
 
 export function ChatView() {
@@ -45,8 +42,6 @@ export function ChatView() {
   const [progress, setProgress] = useState<string | null>(null); // "Reading page 3 of 12…"
   const [pending, setPending] = useState(false);
   const [prefill, setPrefill] = useState<{ text: string } | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false); // drawer on small screens
-  const [listOpen, setListOpen] = useState(true); // chat list on large screens
   const [streaming, setStreaming] = useState(false); // answer words are arriving
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -67,6 +62,22 @@ export function ChatView() {
         setChats(first.chats);
         setTotal(first.total);
         setListError(null);
+        // Coming back to this page loads the list again (without messages): fetch the open chat's messages again.
+        const open = activeIdRef.current;
+        if (open && /^\d+$/.test(open)) {
+          setOpening(open);
+          getChat(open)
+            .then((full) => {
+              if (cancelled) return;
+              setChats((prev) =>
+                (prev ?? []).some((c) => c.id === full.id)
+                  ? (prev ?? []).map((c) => (c.id === full.id ? full : c))
+                  : [full, ...(prev ?? [])],
+              );
+            })
+            .catch(() => undefined) // a chat deleted in the meantime stays away
+            .finally(() => setOpening((o) => (o === open ? null : o)));
+        }
         // "Open chat" in My Uploads leads here with ?chat=<id>
         const wanted = new URLSearchParams(window.location.search).get("chat");
         if (wanted && /^\d+$/.test(wanted)) {
@@ -132,16 +143,6 @@ export function ChatView() {
     if (/^\d+$/.test(id)) void saveChatSources(id, next).catch(() => undefined); // it is saved again with the next question
   }
 
-  // The left sidebar shows and changes the selection of the open chat.
-  const changeRef = useRef<(next: SourceSelection) => void>(() => undefined);
-  useEffect(() => {
-    changeRef.current = changeSources;
-  });
-  useEffect(() => {
-    publishSources(chatSources, (next) => changeRef.current(next));
-  }, [chatSources]);
-  useEffect(() => () => clearSources(), []);
-
   // Keep the newest text in view, unless the user has scrolled up to read.
   const lastLength = messages.length ? messages[messages.length - 1].content.length : 0;
   useEffect(() => {
@@ -154,7 +155,6 @@ export function ChatView() {
     setDraft([]);
     setDraftAttached(null);
     setDraftSources(DEFAULT_SELECTION);
-    setSidebarOpen(false);
   }, []);
 
   /** Open a saved chat: fetch all its messages (sources, citations, follow-up chips) the first time. */
@@ -162,7 +162,6 @@ export function ChatView() {
     async (id: string) => {
       setActiveId(id);
       setOpenError(null);
-      setSidebarOpen(false);
       stickToBottom.current = true;
       const known = chats?.find((c) => c.id === id);
       if (!known || known.loaded) return;
@@ -196,7 +195,6 @@ export function ChatView() {
   /** A file was uploaded and read: it becomes this chat's document (saved with the chat once the chat exists). */
   async function onAttached(fileName: string, docId: number) {
     const value: Attached = { fileName, state: "ready" };
-    refreshUploads(); // the new file appears in the sidebar list, ticked
     // The new file is selected under My documents ("all my documents" already includes it).
     if (docId && chatSources.my_uploads.mode !== "all") {
       const ids = chatSources.my_uploads.mode === "selected" ? chatSources.my_uploads.doc_ids : [];
@@ -446,142 +444,102 @@ export function ChatView() {
     });
   }
 
-  const sidebar = (
-    <ChatSidebar
-      chats={chats}
-      loading={loading}
-      error={listError}
-      hasMore={(chats ?? []).filter((c) => /^\d+$/.test(c.id)).length < total}
-      loadingMore={loadingMore}
-      activeId={activeId}
-      onNew={newChat}
-      onSelect={(id) => void selectChat(id)}
-      onLoadMore={() => void loadMore()}
-      onRetry={retryList}
-      onRename={rename}
-      onDelete={remove}
-      onPreviewDelete={async (id) => (/^\d+$/.test(id) ? (await getChatFiles(id)).files : [])}
-    />
-  );
+  // The app's sidebar shows the previous chats of this page. The functions are kept in a ref, so the sidebar
+  // always calls the newest ones.
+  const actions = {
+    onNew: newChat,
+    onSelect: (id: string) => void selectChat(id),
+    onLoadMore: () => void loadMore(),
+    onRetry: retryList,
+    onRename: rename,
+    onDelete: remove,
+    onPreviewDelete: async (id: string) => (/^\d+$/.test(id) ? (await getChatFiles(id)).files : []),
+  };
+  const actionsRef = useRef(actions);
+  useEffect(() => {
+    actionsRef.current = actions;
+  });
+  const hasMore = (chats ?? []).filter((c) => /^\d+$/.test(c.id)).length < total;
+  useEffect(() => {
+    publishHistory({
+      chats,
+      loading,
+      error: listError,
+      hasMore,
+      loadingMore,
+      activeId,
+      onNew: () => actionsRef.current.onNew(),
+      onSelect: (id) => actionsRef.current.onSelect(id),
+      onLoadMore: () => actionsRef.current.onLoadMore(),
+      onRetry: () => actionsRef.current.onRetry(),
+      onRename: (id, title) => actionsRef.current.onRename(id, title),
+      onDelete: (id) => actionsRef.current.onDelete(id),
+      onPreviewDelete: (id) => actionsRef.current.onPreviewDelete(id),
+    });
+  }, [chats, loading, listError, hasMore, loadingMore, activeId]);
+  useEffect(() => {
+    if (takeNewChatWish()) actionsRef.current.onNew(); // "New chat" was pressed on another page
+    return () => clearHistory();
+  }, []);
 
   return (
-    <div className="flex h-full min-h-0">
-      {/* Desktop chat list */}
-      {listOpen && (
-        <aside
-          id="chat-list"
-          className="hidden w-64 shrink-0 border-r border-border bg-surface lg:block"
-        >
-          {sidebar}
-        </aside>
-      )}
+    <section className="flex h-full min-h-0 min-w-0 flex-col" aria-label="Conversation">
+      {messages.length > 0 && <h1 className="sr-only">{activeChat?.title ?? "New chat"}</h1>}
 
-      {/* Mobile / tablet chat list */}
-      <DialogPrimitive.Root open={sidebarOpen} onOpenChange={setSidebarOpen}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/50 lg:hidden" />
-          <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r border-border bg-surface shadow-xl lg:hidden">
-            <DialogPrimitive.Title className="sr-only">Chats</DialogPrimitive.Title>
-            <DialogPrimitive.Description className="sr-only">
-              Start a new chat or open a previous one
-            </DialogPrimitive.Description>
-            <DialogPrimitive.Close asChild>
-              <Button variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Close chat list">
-                <X />
-              </Button>
-            </DialogPrimitive.Close>
-            <div className="pt-10">{sidebar}</div>
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
+      {/* The only part of the chat page that scrolls. */}
+      <div
+        className="relative min-h-0 flex-1 overflow-y-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        }}
+      >
+        {opening !== null && opening === activeId ? (
+          <div className="chat-column space-y-4 py-6" aria-busy="true" aria-label="Loading chat">
+            <Skeleton className="ml-auto h-12 w-2/3" />
+            <Skeleton className="h-28" />
+            <Skeleton className="ml-auto h-12 w-1/2" />
+            <Skeleton className="h-28" />
+          </div>
+        ) : openError && activeChat && !activeChat.loaded ? (
+          <div role="alert" className="chat-column py-10 text-center text-sm text-danger">
+            <p>{openError}</p>
+            <Button variant="secondary" size="sm" className="mt-3" onClick={() => void selectChat(activeChat.id)}>
+              Try again
+            </Button>
+          </div>
+        ) : messages.length === 0 && !pending ? (
+          <ChatEmpty onPick={(q) => setPrefill({ text: q })} />
+        ) : (
+          <div role="log" aria-live="polite" aria-label="Messages" className="chat-column space-y-6 py-6">
+            {messages.map((m, index) => (
+              <MessageBubble
+                key={m.id}
+                message={m}
+                streaming={streaming && index === messages.length - 1}
+                onAsk={index === messages.length - 1 && !pending ? (q) => void send(q, []) : undefined}
+                busy={busy}
+                onSuggest={m.role === "user" ? (accept, s) => answerSuggestion(index, accept, s) : undefined}
+              />
+            ))}
+            {pending && <ThinkingBubble label={progress ?? "Thinking…"} />}
+            <div ref={bottomRef} />
+          </div>
+        )}
+      </div>
 
-      <section className="flex min-w-0 flex-1 flex-col" aria-label="Conversation">
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-          {/* Small screens: open the chat list as a drawer */}
-          <Button
-            variant="secondary"
-            size="sm"
-            className="lg:hidden"
-            onClick={() => setSidebarOpen(true)}
-          >
-            <History /> Chats
-          </Button>
-          {/* Large screens: show / hide the chat list */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="hidden lg:inline-flex"
-            onClick={() => setListOpen((o) => !o)}
-            aria-label={listOpen ? "Hide chat list" : "Show chat list"}
-            aria-expanded={listOpen}
-            aria-controls="chat-list"
-            title={listOpen ? "Hide chat list" : "Show chat list"}
-          >
-            {listOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-          </Button>
-          <span className="truncate text-sm text-muted-foreground">
-            {activeChat?.title ?? "New chat"}
-          </span>
-        </div>
-
-        <div
-          className="min-h-0 flex-1 overflow-y-auto"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-          }}
-        >
-          {opening !== null && opening === activeId ? (
-            <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 md:px-6" aria-busy="true" aria-label="Loading chat">
-              <Skeleton className="ml-auto h-12 w-2/3" />
-              <Skeleton className="h-28" />
-              <Skeleton className="ml-auto h-12 w-1/2" />
-              <Skeleton className="h-28" />
-            </div>
-          ) : openError && activeChat && !activeChat.loaded ? (
-            <div role="alert" className="mx-auto max-w-3xl px-4 py-10 text-center text-sm text-danger">
-              <p>{openError}</p>
-              <Button variant="secondary" size="sm" className="mt-3" onClick={() => void selectChat(activeChat.id)}>
-                Try again
-              </Button>
-            </div>
-          ) : messages.length === 0 && !pending ? (
-            <ChatEmpty onPick={(q) => setPrefill({ text: q })} />
-          ) : (
-            <div
-              role="log"
-              aria-live="polite"
-              aria-label="Messages"
-              className="mx-auto max-w-3xl space-y-6 px-4 py-6 md:px-6"
-            >
-              {messages.map((m, index) => (
-                <MessageBubble
-                  key={m.id}
-                  message={m}
-                  streaming={streaming && index === messages.length - 1}
-                  onAsk={(q) => void send(q, [])}
-                  busy={busy}
-                  onSuggest={m.role === "user" ? (accept, s) => answerSuggestion(index, accept, s) : undefined}
-                />
-              ))}
-              {pending && <ThinkingBubble label={progress ?? "Thinking…"} />}
-              <div ref={bottomRef} />
-            </div>
-          )}
-        </div>
-
-        <ChatInput
-          disabled={busy}
-          onSend={(text, files) => void send(text, files)}
-          onStop={stop}
-          prefill={prefill}
-          attached={attached}
-          selection={chatSources}
-          onAttached={(name, docId) => void onAttached(name, docId)}
-          onDetach={() => void onDetach()}
-          onQuick={quick}
-        />
-      </section>
-    </div>
+      <ChatInput
+        disabled={busy}
+        onSend={(text, files) => void send(text, files)}
+        onStop={stop}
+        prefill={prefill}
+        attached={attached}
+        selection={chatSources}
+        onSelectionChange={changeSources}
+        onAttached={(name, docId) => void onAttached(name, docId)}
+        onDetach={() => void onDetach()}
+        onQuick={quick}
+      />
+    </section>
   );
 }

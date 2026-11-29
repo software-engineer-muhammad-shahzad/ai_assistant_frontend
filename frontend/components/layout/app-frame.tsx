@@ -2,12 +2,13 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { loginUrlFor, useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/empty-state";
 import { requiredAccess } from "@/lib/access";
 import { AppShell } from "./app-shell";
+import { Brand } from "./brand";
 import { NoAccess } from "./no-access";
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -53,12 +54,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
     return (
       <Centered>
         <div className="w-full max-w-md space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <ShieldCheck className="size-5" aria-hidden="true" />
-            </div>
-            <span className="text-base font-semibold">Safety Assistant</span>
-          </div>
+          <Brand />
           <ErrorNotice
             title="Cannot reach the server"
             message={error ?? "Check that the API server is running."}

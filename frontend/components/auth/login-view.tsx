@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { Brand } from "@/components/layout/brand";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -48,14 +49,8 @@ export function LoginView() {
       </div>
 
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-center gap-2.5">
-          <div
-            className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground"
-            aria-hidden="true"
-          >
-            <ShieldCheck className="size-6" />
-          </div>
-          <span className="text-xl font-semibold tracking-tight">Safety Assistant</span>
+        <div className="mb-6 flex justify-center">
+          <Brand size="lg" />
         </div>
 
         <Card className="p-6">
